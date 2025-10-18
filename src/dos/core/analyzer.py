@@ -11,24 +11,67 @@ class DependencyGraphAnalyzer(nn.Module):
     Models relationships and dependencies between system components.
     """
     
-    def __init__(self, input_dim: int, hidden_dim: int = 128, num_heads: int = 4):
+    def __init__(self, num_nodes: int, input_dim: int, hidden_dim: int = 128, 
+                 num_heads: int = 4, alpha: float = 0.7):
+        """
+        Initialize the dependency graph analyzer.
+        
+        Args:
+            num_nodes: Number of nodes in the dependency graph
+            input_dim: Dimension of input node features
+            hidden_dim: Hidden dimension size
+            num_heads: Number of attention heads
+            alpha: Balance parameter for root cause propagation (0-1)
+        """
         super().__init__()
         self.conv1 = GATv2Conv(input_dim, hidden_dim, heads=num_heads, dropout=0.2)
         self.conv2 = GATv2Conv(hidden_dim * num_heads, hidden_dim, heads=1, concat=False)
         self.anomaly_scorer = nn.Linear(hidden_dim, 1)
-        self.root_cause_identifier = nn.Linear(hidden_dim, 1)
         
-    def forward(self, x, edge_index):
+        # Initialize root cause analyzer
+        self.root_cause_analyzer = RootCauseAnalyzer(num_nodes, alpha=alpha)
+        
+    def set_adjacency(self, adj_matrix: torch.Tensor) -> None:
+        """
+        Set the adjacency matrix for root cause propagation.
+        
+        Args:
+            adj_matrix: Binary adjacency matrix of shape [num_nodes, num_nodes]
+        """
+        self.root_cause_analyzer.set_adjacency(adj_matrix)
+        
+    def forward(self, x, edge_index, adj_matrix: Optional[torch.Tensor] = None):
+        """
+        Forward pass with graph attention and root cause analysis.
+        
+        Args:
+            x: Node features [num_nodes, input_dim]
+            edge_index: Graph connectivity [2, num_edges]
+            adj_matrix: Optional full adjacency matrix [num_nodes, num_nodes]
+            
+        Returns:
+            Tuple of (anomaly_scores, root_cause_scores, propagated_scores)
+        """
+        # Set adjacency matrix if provided
+        if adj_matrix is not None:
+            self.set_adjacency(adj_matrix)
+            
         # Graph attention layers
         x = F.elu(self.conv1(x, edge_index))
         x = F.dropout(x, p=0.2, training=self.training)
         x = self.conv2(x, edge_index)
         
-        # Generate anomaly scores and root cause probabilities
-        anomaly_scores = torch.sigmoid(self.anomaly_scorer(x))
-        root_cause_probs = torch.sigmoid(self.root_cause_identifier(x))
+        # Generate anomaly scores
+        anomaly_scores = torch.sigmoid(self.anomaly_scorer(x)).squeeze(-1)
         
-        return anomaly_scores, root_cause_probs
+        # Perform root cause analysis with propagation
+        root_cause_scores, propagated_scores = self.root_cause_analyzer(anomaly_scores)
+        
+        return anomaly_scores, root_cause_scores, propagated_scores
+        
+    def reset(self) -> None:
+        """Reset the root cause analyzer's state."""
+        self.root_cause_analyzer.reset()
 
 class TemporalAnalyzer(nn.Module):
     """
@@ -61,89 +104,43 @@ class TemporalAnalyzer(nn.Module):
         scores = self.output_layer(attn_out.transpose(0, 1))  # (batch_size, seq_len, 1)
         return scores.squeeze(-1)
 
+from dos.core.thresholding.adaptive_threshold import AdaptiveThreshold
+
 class ImpactAnalyzer:
-    """
-    Analyzes business impact of incidents and provides recommendations.
-    """
-    
     def __init__(self, config: Optional[Dict] = None):
         self.config = config or {}
-        self.severity_thresholds = self.config.get('severity_thresholds', {
-            'critical': 0.9,
-            'high': 0.7,
-            'medium': 0.5,
-            'low': 0.3
-        })
-    
-    def analyze_impact(self, anomaly_scores: np.ndarray, 
-                      root_cause_probs: np.ndarray,
-                      metadata: Dict) -> Dict:
-        """
-        Analyze the business impact of detected anomalies.
+        self.thresholders = {}  # One per metric/service
         
-        Args:
-            anomaly_scores: Array of anomaly scores (0-1)
-            root_cause_probs: Array of root cause probabilities (0-1)
-            metadata: Additional context about the system state
-            
-        Returns:
-            Dict containing impact analysis and recommendations
-        """
-        max_anomaly = float(anomaly_scores.max())
-        max_root_cause = float(root_cause_probs.max())
-        
-        # Determine severity level
-        if max_anomaly >= self.severity_thresholds['critical']:
-            severity = 'critical'
-        elif max_anomaly >= self.severity_thresholds['high']:
-            severity = 'high'
-        elif max_anomaly >= self.severity_thresholds['medium']:
-            severity = 'medium'
-        else:
-            severity = 'low'
-            
-        # Generate recommendations
-        recommendations = self._generate_recommendations(
-            severity, max_anomaly, max_root_cause, metadata
-        )
-        
-        return {
-            'severity': severity,
-            'anomaly_score': max_anomaly,
-            'root_cause_confidence': max_root_cause,
-            'recommendations': recommendations,
-            'timestamp': metadata.get('timestamp')
-        }
-    
-    def _generate_recommendations(self, severity: str, anomaly_score: float,
-                                root_cause_confidence: float,
-                                metadata: Dict) -> List[str]:
-        """Generate recommendations based on the analysis."""
-        recommendations = []
-        
-        if severity in ['critical', 'high']:
-            recommendations.append(
-                f"Immediate action required: {severity.upper()} severity issue detected"
+    def _get_thresholder(self, metric_name: str) -> AdaptiveThreshold:
+        if metric_name not in self.thresholders:
+            self.thresholders[metric_name] = AdaptiveThreshold(
+                window_size=self.config.get('window_size', 288),  # 24h of 5-min intervals
+                lambda_param=self.config.get('lambda_param', 4.0)
             )
-            if root_cause_confidence > 0.7:
-                recommendations.append(
-                    f"High confidence ({root_cause_confidence*100:.1f}%) in root cause identification"
-                )
-            
-            # Add specific recommendations based on metadata
-            if 'component' in metadata:
-                recommendations.append(
-                    f"Affected component: {metadata['component']}"
-                )
-                
-                if metadata.get('can_rollback', False):
-                    recommendations.append(
-                        "Recommended action: Rollback recent changes to this component"
-                    )
-                
-                if metadata.get('has_redundancy', False):
-                    recommendations.append(
-                        "Recommended action: Failover to standby instance"
-                    )
+        return self.thresholders[metric_name]
         
-        return recommendations
+    def analyze_impact(self, anomaly_scores: Dict[str, float], 
+                      metadata: Optional[Dict] = None) -> Dict:
+        results = {}
+        
+        for metric, score in anomaly_scores.items():
+            thresholder = self._get_thresholder(metric)
+            threshold = thresholder.update(score, metadata=metadata)
+            
+            # Determine severity based on threshold
+            if score > threshold * 1.5:
+                severity = 'critical'
+            elif score > threshold * 1.2:
+                severity = 'high'
+            elif score > threshold:
+                severity = 'medium'
+            else:
+                severity = 'low'
+                
+            results[metric] = {
+                'score': score,
+                'threshold': threshold,
+                'severity': severity
+            }
+            
+        return results
