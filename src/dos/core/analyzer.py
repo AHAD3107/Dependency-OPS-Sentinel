@@ -2,81 +2,104 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch_geometric.nn import GATv2Conv
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple, Union, Any, Callable
 import numpy as np
+import networkx as nx
+from collections import deque, defaultdict
+from datetime import datetime
+import time
+import logging
+import subprocess
+from itertools import combinations
+from scipy import stats
+from .thresholding.adaptive_threshold import AdaptiveThreshold
 
-class DependencyGraphAnalyzer(nn.Module):
+# Configure logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+class PCAlgorithm:
     """
-    Graph-based dependency analyzer using Graph Attention Networks.
-    Models relationships and dependencies between system components.
+    Implementation of the PC algorithm for causal discovery.
+    Based on the paper: "Causation, Prediction, and Search" by Spirtes, Glymour, and Scheines.
     """
     
-    def __init__(self, num_nodes: int, input_dim: int, hidden_dim: int = 128, 
-                 num_heads: int = 4, alpha: float = 0.7):
-        """
-        Initialize the dependency graph analyzer.
+    def __init__(self, alpha: float = 0.05):
+        self.alpha = alpha
+        self.graph = None
         
-        Args:
-            num_nodes: Number of nodes in the dependency graph
-            input_dim: Dimension of input node features
-            hidden_dim: Hidden dimension size
-            num_heads: Number of attention heads
-            alpha: Balance parameter for root cause propagation (0-1)
-        """
-        super().__init__()
-        self.conv1 = GATv2Conv(input_dim, hidden_dim, heads=num_heads, dropout=0.2)
-        self.conv2 = GATv2Conv(hidden_dim * num_heads, hidden_dim, heads=1, concat=False)
-        self.anomaly_scorer = nn.Linear(hidden_dim, 1)
+    def fit(self, data: np.ndarray) -> 'PCAlgorithm':
+        """Run PC algorithm on the input data."""
+        n_vars = data.shape[1]
+        self.var_names = [f'X{i}' for i in range(n_vars)]
+        self.graph = self._learn_skeleton(data)
+        self._orient_edges()
+        return self
         
-        # Initialize root cause analyzer
-        self.root_cause_analyzer = RootCauseAnalyzer(num_nodes, alpha=alpha)
+    def _learn_skeleton(self, data: np.ndarray) -> nx.Graph:
+        """Learn the skeleton of the causal graph."""
+        n_vars = data.shape[1]
+        graph = nx.complete_graph(n_vars, nx.Graph())
         
-    def set_adjacency(self, adj_matrix: torch.Tensor) -> None:
-        """
-        Set the adjacency matrix for root cause propagation.
-        
-        Args:
-            adj_matrix: Binary adjacency matrix of shape [num_nodes, num_nodes]
-        """
-        self.root_cause_analyzer.set_adjacency(adj_matrix)
-        
-    def forward(self, x, edge_index, adj_matrix: Optional[torch.Tensor] = None):
-        """
-        Forward pass with graph attention and root cause analysis.
-        
-        Args:
-            x: Node features [num_nodes, input_dim]
-            edge_index: Graph connectivity [2, num_edges]
-            adj_matrix: Optional full adjacency matrix [num_nodes, num_nodes]
+        # Test for conditional independence
+        for (i, j) in list(graph.edges()):
+            neighbors = set(graph.neighbors(i)) - {j}
             
-        Returns:
-            Tuple of (anomaly_scores, root_cause_scores, propagated_scores)
-        """
-        # Set adjacency matrix if provided
-        if adj_matrix is not None:
-            self.set_adjacency(adj_matrix)
+            # Try conditioning on larger and larger sets
+            for d in range(len(neighbors) + 1):
+                for S in combinations(neighbors, d):
+                    if self._is_conditionally_independent(data, i, j, list(S)):
+                        if graph.has_edge(i, j):
+                            graph.remove_edge(i, j)
+                        break
+                
+                if not graph.has_edge(i, j):
+                    break
+                    
+        return graph
+        
+    def _is_conditionally_independent(self, data: np.ndarray, i: int, j: int, 
+                                    cond_set: List[int]) -> bool:
+        """Test if X_i is independent of X_j given cond_set."""
+        if not cond_set:
+            corr, p_value = stats.pearsonr(data[:, i], data[:, j])
+            return p_value > self.alpha
             
-        # Graph attention layers
-        x = F.elu(self.conv1(x, edge_index))
-        x = F.dropout(x, p=0.2, training=self.training)
-        x = self.conv2(x, edge_index)
+        # Partial correlation test
+        X = np.column_stack([data[:, i], data[:, j], data[:, cond_set].squeeze()])
+        cov = np.cov(X, rowvar=False)
         
-        # Generate anomaly scores
-        anomaly_scores = torch.sigmoid(self.anomaly_scorer(x)).squeeze(-1)
+        try:
+            inv_cov = np.linalg.inv(cov)
+            rho = -inv_cov[0, 1] / np.sqrt(inv_cov[0, 0] * inv_cov[1, 1])
+            z = 0.5 * np.log((1 + rho) / (1 - rho))
+            se = 1 / np.sqrt(X.shape[0] - len(cond_set) - 3)
+            z_score = z / se
+            p_value = 2 * (1 - stats.norm.cdf(abs(z_score)))
+            return p_value > self.alpha
+        except np.linalg.LinAlgError:
+            return False
+            
+    def _orient_edges(self) -> None:
+        """Orient edges to form a DAG."""
+        self.graph = nx.DiGraph(self.graph)
         
-        # Perform root cause analysis with propagation
-        root_cause_scores, propagated_scores = self.root_cause_analyzer(anomaly_scores)
-        
-        return anomaly_scores, root_cause_scores, propagated_scores
-        
-    def reset(self) -> None:
-        """Reset the root cause analyzer's state."""
-        self.root_cause_analyzer.reset()
+        # Apply orientation rules
+        for i, j, k in combinations(self.graph.nodes(), 3):
+            if (i, j) in self.graph.edges and (j, k) in self.graph.edges and \
+               (i, k) not in self.graph.edges and (k, i) not in self.graph.edges:
+                if not self.graph.has_edge(j, i) and not self.graph.has_edge(k, j):
+                    self.graph.add_edge(i, j)
+                    self.graph.add_edge(k, j)
+                    
+    def get_causal_graph(self) -> nx.DiGraph:
+        """Get the causal graph as a networkx DiGraph."""
+        if self.graph is None:
+            raise ValueError("Must call fit() first")
+        return self.graph
 
 class TemporalAnalyzer(nn.Module):
-    """
-    Temporal pattern analyzer using LSTM for time-series data.
-    """
+    """Temporal pattern analyzer using LSTM with attention."""
     
     def __init__(self, input_dim: int, hidden_dim: int = 64, num_layers: int = 2):
         super().__init__()
@@ -85,62 +108,417 @@ class TemporalAnalyzer(nn.Module):
             hidden_size=hidden_dim,
             num_layers=num_layers,
             batch_first=True,
-            dropout=0.2,
+            dropout=0.2 if num_layers > 1 else 0,
             bidirectional=True
         )
-        self.attention = nn.MultiheadAttention(embed_dim=hidden_dim*2, num_heads=4)
-        self.output_layer = nn.Linear(hidden_dim * 2, 1)
+        self.attention = nn.MultiheadAttention(
+            embed_dim=hidden_dim * 2,
+            num_heads=4,
+            dropout=0.2
+        )
+        self.output = nn.Linear(hidden_dim * 2, 1)
         
-    def forward(self, x):
-        # x shape: (batch_size, seq_len, input_dim)
-        lstm_out, _ = self.lstm(x)
-        # Apply self-attention
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # x: [batch_size, seq_len, input_dim]
+        lstm_out, _ = self.lstm(x)  # [batch_size, seq_len, hidden_dim*2]
+        
+        # Self-attention
         attn_out, _ = self.attention(
-            lstm_out.transpose(0, 1),  # (seq_len, batch_size, hidden_dim*2)
+            lstm_out.transpose(0, 1),  # [seq_len, batch_size, hidden_dim*2]
             lstm_out.transpose(0, 1),
             lstm_out.transpose(0, 1)
         )
-        # Weighted sum of attention outputs
-        scores = self.output_layer(attn_out.transpose(0, 1))  # (batch_size, seq_len, 1)
-        return scores.squeeze(-1)
+        attn_out = attn_out.transpose(0, 1)  # [batch_size, seq_len, hidden_dim*2]
+        
+        # Use last time step for scoring
+        return self.output(attn_out[:, -1, :]).squeeze(-1)  # [batch_size]
 
-from dos.core.thresholding.adaptive_threshold import AdaptiveThreshold
-
-class ImpactAnalyzer:
-    def __init__(self, config: Optional[Dict] = None):
-        self.config = config or {}
-        self.thresholders = {}  # One per metric/service
+class RemediationManager:
+    """
+    Implements Algorithm 3: Guarded Remediation with Rollback.
+    Manages execution of remediation actions with safety mechanisms.
+    """
+    
+    def __init__(self, timeout: float = 300.0, max_attempts: int = 3):
+        """
+        Initialize the remediation manager.
         
-    def _get_thresholder(self, metric_name: str) -> AdaptiveThreshold:
-        if metric_name not in self.thresholders:
-            self.thresholders[metric_name] = AdaptiveThreshold(
-                window_size=self.config.get('window_size', 288),  # 24h of 5-min intervals
-                lambda_param=self.config.get('lambda_param', 4.0)
-            )
-        return self.thresholders[metric_name]
+        Args:
+            timeout: Maximum time to wait for action verification (seconds)
+            max_attempts: Maximum number of remediation attempts
+        """
+        self.timeout = timeout
+        self.max_attempts = max_attempts
+        self.action_history = []
+        self.logger = logging.getLogger(f"{__name__}.RemediationManager")
         
-    def analyze_impact(self, anomaly_scores: Dict[str, float], 
-                      metadata: Optional[Dict] = None) -> Dict:
-        results = {}
+    def execute_remediation(self, 
+                          incident: Dict[str, Any], 
+                          actions: List[Dict[str, Any]]) -> bool:
+        """
+        Execute remediation actions with rollback on failure.
         
-        for metric, score in anomaly_scores.items():
-            thresholder = self._get_thresholder(metric)
-            threshold = thresholder.update(score, metadata=metadata)
-            
-            # Determine severity based on threshold
-            if score > threshold * 1.5:
-                severity = 'critical'
-            elif score > threshold * 1.2:
-                severity = 'high'
-            elif score > threshold:
-                severity = 'medium'
-            else:
-                severity = 'low'
+        Implements Algorithm 3: Guarded Remediation with Rollback
+        
+        Args:
+            incident: Dictionary containing incident details
+            actions: List of action dictionaries with keys:
+                    - name: str - Action name
+                    - priority: int - Lower numbers execute first
+                    - preconditions: Callable[[Dict], bool] - Checks if action is applicable
+                    - execute: Callable - Function to execute the action
+                    - verify: Callable[[Dict], bool] - Verifies if action was successful
+                    - rollback: Callable - Function to rollback the action
+                    
+        Returns:
+            bool: True if any action was successful, False otherwise
+        """
+        # Sort actions by priority (ascending)
+        sorted_actions = sorted(actions, key=lambda x: x.get('priority', 0))
+        
+        for attempt in range(self.max_attempts):
+            for action in sorted_actions:
+                # Check preconditions (Algorithm 3, line 2)
+                if not action.get('preconditions', lambda x: True)(incident):
+                    self.logger.debug(f"Skipping {action['name']} - preconditions not met")
+                    continue
+                    
+                self.logger.info(f"Attempting remediation with {action['name']} (attempt {attempt + 1}/{self.max_attempts})")
                 
-            results[metric] = {
-                'score': score,
-                'threshold': threshold,
-                'severity': severity
+                try:
+                    # Save state before execution (Algorithm 3, line 3)
+                    snapshot = self._save_state()
+                    
+                    # Log the action
+                    self.action_history.append({
+                        'action': action['name'],
+                        'timestamp': datetime.now(),
+                        'incident': incident,
+                        'attempt': attempt + 1
+                    })
+                    
+                    # Execute action (Algorithm 3, line 4)
+                    action['execute'](incident)
+                    
+                    # Wait for system to stabilize (Algorithm 3, line 5)
+                    time.sleep(min(5, self.timeout / 10))  # Initial short delay
+                    
+                    # Verify success with timeout (Algorithm 3, line 6)
+                    success = self._verify_with_timeout(
+                        lambda: action.get('verify', lambda x: True)(incident),
+                        timeout=self.timeout
+                    )
+                    
+                    if success:  # Algorithm 3, line 7
+                        self.logger.info(f"Remediation successful with {action['name']}")
+                        return True
+                        
+                    # If we get here, verification failed - rollback (Algorithm 3, line 9)
+                    self.logger.warning(f"Remediation failed, rolling back {action['name']}")
+                    if 'rollback' in action:
+                        action['rollback']()
+                    self._restore_state(snapshot)  # Algorithm 3, line 9
+                    
+                    # Log failure (Algorithm 3, line 10)
+                    self.logger.error(f"Remediation attempt failed: {action['name']}")
+                    
+                except Exception as e:
+                    self.logger.error(f"Error during remediation {action['name']}: {str(e)}")
+                    if 'rollback' in action:
+                        try:
+                            action['rollback']()
+                        except Exception as rollback_error:
+                            self.logger.error(f"Error during rollback: {str(rollback_error)}")
+                    self._restore_state(snapshot)
+                    
+        self.logger.error("All remediation attempts failed")
+        return False  # All attempts failed (Algorithm 3, line 14)
+
+    def _verify_with_timeout(self, verify_fn: Callable[[], bool], 
+                           timeout: float, 
+                           check_interval: float = 1.0) -> bool:
+        """Run verification with timeout."""
+        start_time = time.time()
+        while time.time() - start_time < timeout:
+            if verify_fn():
+                return True
+            time.sleep(check_interval)
+        return False
+
+    def _save_state(self) -> Dict:
+        """Save current system state for potential rollback."""
+        # Implementation depends on your system
+        return {
+            'timestamp': datetime.now(),
+            # Add any relevant system state here
+        }
+        
+    def _restore_state(self, snapshot: Dict) -> None:
+        """Restore system state from snapshot."""
+        # Implementation depends on your system
+        pass
+
+class DependencyGraphAnalyzer(nn.Module):
+    """
+    Implements Algorithm 1: Real-time Anomaly Detection with graph-based analysis.
+    """
+    
+    def __init__(self, num_nodes: int, input_dim: int, window_size: int = 60,
+                 hidden_dim: int = 128, num_heads: int = 4, alpha: float = 0.7):
+        super().__init__()
+        self.num_nodes = num_nodes
+        self.window_size = window_size
+        self.alpha = alpha
+        
+        # Graph attention network
+        self.gat1 = GATv2Conv(input_dim, hidden_dim, heads=num_heads, dropout=0.2)
+        self.gat2 = GATv2Conv(hidden_dim * num_heads, hidden_dim, heads=1, concat=False)
+        
+        # Temporal analysis
+        self.temporal_analyzer = TemporalAnalyzer(input_dim)
+        
+        # Adaptive thresholding
+        self.thresholder = AdaptiveThreshold()
+        
+        # Causal analysis
+        self.pc_algorithm = PCAlgorithm()
+        
+        # Remediation
+        self.remediation_manager = RemediationManager()
+        self.remediation_actions = self._get_default_remediation_actions()
+        
+        # Buffers
+        self.metrics_buffer = deque(maxlen=window_size)
+        self.anomaly_scores = deque(maxlen=window_size)
+        
+        # Output layer
+        self.scorer = nn.Linear(hidden_dim, 1)
+        
+    def _get_default_remediation_actions(self) -> List[Dict]:
+        """Get default set of remediation actions."""
+        return [
+            {
+                'name': 'restart_service',
+                'priority': 1,
+                'preconditions': lambda x: any('service_failure' in str(rc) for rc in x.get('root_causes', [])),
+                'execute': lambda x: subprocess.run(['systemctl', 'restart', 'my-service'], check=True),
+                'verify': lambda x: subprocess.run(
+                    ['systemctl', 'is-active', 'my-service'], 
+                    stdout=subprocess.PIPE
+                ).returncode == 0,
+                'rollback': lambda: subprocess.run(['systemctl', 'start', 'my-service'])
             }
+        ]
+        
+    def forward(self, x: torch.Tensor, edge_index: torch.Tensor,
+               metadata: Optional[Dict] = None) -> Dict[str, torch.Tensor]:
+        """
+        Process a new batch of metrics through the analyzer.
+        Implements Algorithm 1: Real-time Anomaly Detection
+        """
+        # Update metrics buffer (Algorithm 1, lines 2-6)
+        self._update_metrics(x, metadata)
+        
+        if len(self.metrics_buffer) < 2:
+            return self._get_default_output(x.device)
+        
+        # Temporal analysis (Algorithm 1, line 8)
+        temporal_scores = self._compute_temporal_scores(x)
+        
+        # Graph analysis (Algorithm 1, line 10)
+        graph_scores = self._compute_graph_scores(x, edge_index)
+        
+        # Combine scores (Algorithm 1, line 12)
+        combined_scores = self.alpha * temporal_scores + (1 - self.alpha) * graph_scores
+        self.anomaly_scores.append(combined_scores.detach().cpu().numpy())
+        
+        # Get adaptive threshold (Algorithm 1, line 13)
+        threshold = self._compute_threshold(combined_scores, metadata)
+        
+        # Detect anomalies (Algorithm 1, lines 14-16)
+        is_anomaly = combined_scores > threshold
+        
+        # Perform root cause analysis if anomalies detected
+        root_causes = []
+        if is_anomaly.any():
+            root_causes = self._identify_root_causes(combined_scores, edge_index)
             
-        return results
+            # Attempt remediation if we have a remediation manager
+            if hasattr(self, 'remediation_manager'):
+                incident = {
+                    'scores': combined_scores,
+                    'root_causes': root_causes,
+                    'temporal_scores': temporal_scores,
+                    'graph_scores': graph_scores,
+                    'threshold': threshold,
+                    'metadata': metadata or {}
+                }
+                self.remediation_manager.execute_remediation(incident, self.remediation_actions)
+        
+        return {
+            'scores': combined_scores,
+            'temporal_scores': temporal_scores,
+            'graph_scores': graph_scores,
+            'is_anomaly': is_anomaly,
+            'threshold': threshold,
+            'root_causes': root_causes
+        }
+    
+    def _get_default_output(self, device) -> Dict[str, torch.Tensor]:
+        """Return default output when not enough data is available."""
+        return {
+            'scores': torch.zeros(self.num_nodes, device=device),
+            'temporal_scores': torch.zeros(self.num_nodes, device=device),
+            'graph_scores': torch.zeros(self.num_nodes, device=device),
+            'is_anomaly': torch.zeros(self.num_nodes, dtype=torch.bool, device=device),
+            'threshold': 0.0,
+            'root_causes': []
+        }
+    
+    def _update_metrics(self, x: torch.Tensor, metadata: Optional[Dict] = None) -> None:
+        """Update the sliding window of metrics."""
+        self.metrics_buffer.append(x.detach().cpu().numpy())
+    
+    def _compute_temporal_scores(self, x: torch.Tensor) -> torch.Tensor:
+        """Compute temporal anomaly scores using LSTM."""
+        x_seq = x.unsqueeze(1)  # Add sequence dimension
+        return self.temporal_analyzer(x_seq)
+    
+    def _compute_graph_scores(self, x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
+        """Compute graph-based anomaly scores using GAT."""
+        x = F.elu(self.gat1(x, edge_index))
+        x = F.dropout(x, p=0.2, training=self.training)
+        x = self.gat2(x, edge_index)
+        return self.scorer(x).squeeze(-1)
+    
+    def _compute_threshold(self, scores: torch.Tensor, 
+                         metadata: Optional[Dict] = None) -> float:
+        """Compute adaptive threshold with context."""
+        return self.thresholder.update(
+            scores.max().item(),
+            timestamp=metadata.get('timestamp', datetime.now()) if metadata else None,
+            metadata=metadata
+        )
+    
+    def _identify_root_causes(self, anomaly_scores: torch.Tensor,
+                            edge_index: torch.Tensor) -> List[Tuple[int, float]]:
+        """
+        Enhanced Root Cause Analysis with correlation analysis.
+        Implements Algorithm 2: Multi-Signal Correlation for RCA.
+        """
+        if len(self.metrics_buffer) < 2:
+            return []
+            
+        # Convert metrics buffer to numpy array [num_nodes, time_steps, features]
+        metrics = np.stack(self.metrics_buffer, axis=1)
+        
+        # Convert edge_index to adjacency matrix
+        adj_matrix = torch.zeros((self.num_nodes, self.num_nodes), 
+                               device=edge_index.device)
+        adj_matrix[edge_index[0], edge_index[1]] = 1.0
+        adj_matrix = adj_matrix.cpu().numpy()
+        
+        # 1. Compute temporal correlation matrix
+        temporal_corr = self._compute_temporal_correlation(metrics)
+        
+        # 2. Compute spatial correlation from graph structure
+        spatial_corr = self._compute_spatial_correlation(adj_matrix)
+        
+        # 3. Combine correlations
+        combined_corr = temporal_corr * spatial_corr
+        
+        # 4. Build causal graph with PC algorithm
+        causal_graph = self._build_causal_graph(metrics, combined_corr)
+        
+        # 5. Enhanced root cause scoring
+        root_causes = self._enhanced_root_cause_scoring(
+            anomaly_scores, 
+            causal_graph, 
+            metrics
+        )
+        
+        return root_causes
+    
+    def _enhanced_root_cause_scoring(self, 
+                                   anomaly_scores: torch.Tensor,
+                                   causal_graph: nx.DiGraph,
+                                   metrics: np.ndarray) -> List[Tuple[int, float]]:
+        """
+        Enhanced root cause scoring with:
+        1. Causal impact (in-degree - out-degree)
+        2. Anomaly score magnitude
+        3. Correlation with other anomalies
+        """
+        scores = {}
+        anomaly_scores_np = anomaly_scores.cpu().numpy()
+        
+        # Calculate correlation between all pairs of time series
+        n_nodes, n_timesteps, n_features = metrics.shape
+        flat_metrics = metrics.reshape(n_nodes, -1)
+        correlation_matrix = np.corrcoef(flat_metrics)
+        
+        for node in causal_graph.nodes():
+            # 1. Causal impact
+            in_degree = causal_graph.in_degree(node)
+            out_degree = causal_graph.out_degree(node)
+            causal_impact = in_degree - out_degree
+            
+            # 2. Anomaly score
+            anomaly_score = anomaly_scores_np[node]
+            
+            # 3. Correlation with other anomalies
+            correlation_sum = 0
+            for other_node in range(n_nodes):
+                if other_node != node and anomaly_scores_np[other_node] > 0.5:  # Threshold
+                    correlation_sum += abs(correlation_matrix[node, other_node])
+            
+            # 4. Combine factors
+            score = (
+                0.4 * causal_impact + 
+                0.4 * anomaly_score +
+                0.2 * correlation_sum
+            )
+            
+            scores[node] = score
+        
+        # Return top 5 root causes
+        return sorted(scores.items(), key=lambda x: x[1], reverse=True)[:5]
+    
+    def _compute_temporal_correlation(self, metrics: np.ndarray) -> np.ndarray:
+        """Compute temporal correlation between all pairs of nodes."""
+        n_nodes = metrics.shape[0]
+        flat_metrics = metrics.reshape(n_nodes, -1)
+        return np.corrcoef(flat_metrics)
+    
+    def _compute_spatial_correlation(self, adj_matrix: np.ndarray) -> np.ndarray:
+        """Compute spatial correlation from adjacency matrix."""
+        # Normalize by out-degree
+        out_degree = adj_matrix.sum(axis=1, keepdims=True)
+        out_degree[out_degree == 0] = 1  # Avoid division by zero
+        return adj_matrix / out_degree
+    
+    def _build_causal_graph(self, metrics: np.ndarray, 
+                          adj_matrix: np.ndarray) -> nx.DiGraph:
+        """Build causal graph using PC algorithm with spatial constraints."""
+        # Flatten time dimension
+        data = metrics.reshape(metrics.shape[0], -1)
+        
+        # Run PC algorithm
+        self.pc_algorithm.fit(data)
+        causal_graph = self.pc_algorithm.get_causal_graph()
+        
+        # Constrain with known dependencies
+        known_edges = set(zip(*np.where(adj_matrix > 0)))
+        edges_to_remove = [
+            (u, v) for u, v in causal_graph.edges() 
+            if (u, v) not in known_edges and (v, u) in known_edges
+        ]
+        causal_graph.remove_edges_from(edges_to_remove)
+        
+        return causal_graph
+    
+    def reset(self) -> None:
+        """Reset the analyzer's state."""
+        self.metrics_buffer.clear()
+        self.anomaly_scores.clear()
+        self.thresholder.reset()

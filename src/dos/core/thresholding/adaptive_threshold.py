@@ -1,146 +1,163 @@
+# src/dos/core/thresholding/adaptive_threshold.py
 import numpy as np
-from collections import deque
+from typing import Dict, Optional, List
 from datetime import datetime
-from typing import Deque, Optional, Dict, Any
-import logging
+import math
 
 class AdaptiveThreshold:
     """
-    Implements adaptive thresholding using Median Absolute Deviation (MAD) with time-based adjustments.
-    
-    The threshold is calculated as:
-    τ_t(v) = μ_t + λ · MAD_t · f(context_t)
-    
+    Implements adaptive thresholding with context awareness.
+    Threshold calculation: τt(v) = μt + λ · MADt · f(contextt)
     Where:
-    - μ_t = median(S_{t-k:t-1}) is the rolling median
-    - MAD_t = median(|S_i - μ_t|) is the Median Absolute Deviation
-    - f(context_t) adjusts for time-of-day, day-of-week, deployments
-    - λ is a sensitivity parameter (typically 3-5)
+    - μt: Rolling median
+    - MADt: Median Absolute Deviation
+    - λ: Sensitivity parameter
+    - f(contextt): Contextual adjustment factor
     """
     
-    def __init__(self, window_size: int = 24*60//5,  # 24 hours of 5-minute intervals
-                 lambda_param: float = 4.0,
-                 min_data_points: int = 10):
-        """
-        Initialize the adaptive threshold calculator.
-        
-        Args:
-            window_size: Number of historical points to consider
-            lambda_param: Sensitivity parameter (higher = more sensitive)
-            min_data_points: Minimum points needed before calculating thresholds
-        """
+    def __init__(
+        self,
+        window_size: int = 60,
+        lambda_val: float = 3.5,
+        min_mad: float = 1e-6,
+        warmup_period: int = 10,
+    ):
         self.window_size = window_size
-        self.lambda_param = lambda_param
-        self.min_data_points = min(min_data_points, 3)  # Need at least 3 for MAD
-        self.history: Deque[float] = deque(maxlen=window_size)
-        self.logger = logging.getLogger(__name__)
+        self.lambda_val = lambda_val
+        self.min_mad = min_mad
+        self.warmup_period = warmup_period
+        self.values: List[float] = []
+        self.timestamps: List[datetime] = []
+        self._init_context_factors()
         
-    def _time_based_factor(self, timestamp: datetime) -> float:
-        """
-        Calculate time-based adjustment factor.
-        
-        Args:
-            timestamp: Current timestamp for context
+    def _init_context_factors(self) -> None:
+        """Initialize context factors with default values"""
+        # Time-of-day pattern (24 hours)
+        self.hourly_pattern = np.ones(24)
+        # Reduce sensitivity during off-hours (10 PM - 6 AM)
+        for h in list(range(0, 6)) + list(range(22, 24)):
+            self.hourly_pattern[h] = 0.8
             
-        Returns:
-            float: Multiplier based on time patterns
-        """
-        hour = timestamp.hour
-        day = timestamp.weekday()
+        # Day-of-week pattern (0=Monday to 6=Sunday)
+        self.daily_pattern = np.array([1.0, 1.0, 1.0, 1.0, 1.0, 0.7, 0.5])
         
-        # Higher thresholds during business hours
-        if 9 <= hour < 17 and day < 5:  # Weekday business hours
-            return 1.2
-        # Lower thresholds at night
-        elif 0 <= hour < 6:
-            return 0.8
-        return 1.0
+        # Deployment context
+        self.deployment_multiplier = 1.0
+        self.last_deployment_time: Optional[datetime] = None
+        self.deployment_decay = 0.9
         
-    def _get_deployment_factor(self, metadata: Optional[Dict[str, Any]] = None) -> float:
-        """
-        Adjust threshold based on deployment status.
-        
-        Args:
-            metadata: Optional metadata about current system state
-            
-        Returns:
-            float: Deployment-based adjustment factor
-        """
-        if metadata and metadata.get('is_deploying', False):
-            return 1.5  # Be more permissive during deployments
-        return 1.0
-        
-    def update(self, score: float, 
-               timestamp: Optional[datetime] = None,
-               metadata: Optional[Dict[str, Any]] = None) -> float:
-        """
-        Update threshold with new score and return current threshold.
-        
-        Args:
-            score: Current anomaly score
-            timestamp: Timestamp of the score
-            metadata: Additional context (e.g., deployment status)
-            
-        Returns:
-            float: Updated threshold
-        """
+    def update_context(
+        self,
+        timestamp: Optional[datetime] = None,
+        is_deployment: bool = False,
+        custom_factors: Optional[Dict[str, float]] = None
+    ) -> None:
+        """Update context factors based on the current state."""
         if timestamp is None:
             timestamp = datetime.now()
             
-        self.history.append(score)
+        self.current_hour = timestamp.hour
+        self.current_weekday = timestamp.weekday()
         
-        # Not enough data yet - use default threshold
-        if len(self.history) < self.min_data_points:
-            return 0.85  # Default threshold
+        if is_deployment:
+            self.last_deployment_time = timestamp
+            self.deployment_multiplier = 1.5
+        elif self.last_deployment_time:
+            hours_since_deployment = (timestamp - self.last_deployment_time).total_seconds() / 3600
+            self.deployment_multiplier = max(1.0, 1.5 * (self.deployment_decay ** hours_since_deployment))
             
-        # Calculate rolling median
-        history_array = np.array(self.history)
-        median = float(np.median(history_array))
+        self.custom_factors = custom_factors or {}
         
-        # Calculate MAD (Median Absolute Deviation)
-        deviations = np.abs(history_array - median)
-        mad = float(np.median(deviations))
+    def get_context_factor(self) -> float:
+        """Calculate the combined context factor f(contextt)"""
+        time_factor = self.hourly_pattern[self.current_hour] * self.daily_pattern[min(self.current_weekday, 6)]
+        context_factor = time_factor * self.deployment_multiplier
         
-        # Small constant to avoid division by zero
-        mad = max(mad, 1e-6)
+        if self.custom_factors:
+            for factor, weight in self.custom_factors.items():
+                context_factor *= (1 + weight * self.custom_factors[factor])
+                
+        return max(0.5, min(2.0, context_factor))
+    
+    def update(self, value: float, timestamp: Optional[datetime] = None) -> Dict[str, float]:
+        """Update the threshold with a new value and return threshold info."""
+        if timestamp is None:
+            timestamp = datetime.now()
+            
+        self.update_context(timestamp)
+        self._update_history(value, timestamp)
+        stats = self._calculate_stats()
         
-        # Calculate adjustment factors
-        time_factor = self._time_based_factor(timestamp)
-        deploy_factor = self._get_deployment_factor(metadata)
+        if len(self.values) >= self.warmup_period:
+            context_factor = self.get_context_factor()
+            threshold = stats['median'] + self.lambda_val * stats['mad'] * context_factor
+            stats.update({
+                'threshold': threshold,
+                'context_factor': context_factor,
+                'is_anomaly': value > threshold,
+                'z_score': (value - stats['mean']) / max(stats['std'], self.min_mad)
+            })
+        else:
+            stats.update({
+                'threshold': None,
+                'context_factor': None,
+                'is_anomaly': False,
+                'z_score': 0.0
+            })
+            
+        return stats
         
-        # Combine factors (multiplicative)
-        context_factor = time_factor * deploy_factor
+    def _update_history(self, value: float, timestamp: datetime) -> None:
+        """Update the sliding window of values and timestamps."""
+        self.values.append(value)
+        self.timestamps.append(timestamp)
         
-        # Calculate final threshold
-        threshold = median + self.lambda_param * mad * context_factor
+        if len(self.values) > self.window_size:
+            self.values.pop(0)
+            self.timestamps.pop(0)
         
-        self.logger.debug(
-            f"Adaptive threshold - Score: {score:.4f}, "
-            f"Median: {median:.4f}, MAD: {mad:.4f}, "
-            f"Context Factor: {context_factor:.2f}, "
-            f"Threshold: {threshold:.4f}"
-        )
-        
-        return threshold
-
-    def get_current_stats(self) -> Dict[str, float]:
-        """Get current statistics for monitoring."""
-        if not self.history:
+    def _calculate_stats(self) -> Dict[str, float]:
+        """Calculate statistics on the current window"""
+        if not self.values:
             return {
+                'mean': 0.0,
                 'median': 0.0,
+                'std': 0.0,
                 'mad': 0.0,
-                'threshold': 0.85,
-                'history_size': 0
+                'min': 0.0,
+                'max': 0.0,
+                'count': 0
             }
             
-        history = np.array(self.history)
-        median = float(np.median(history))
-        mad = float(np.median(np.abs(history - median)))
-        threshold = median + self.lambda_param * mad
+        values = np.array(self.values)
+        median = np.median(values)
+        mad = np.median(np.abs(values - median))
         
         return {
-            'median': median,
-            'mad': mad,
-            'threshold': threshold,
-            'history_size': len(self.history)
+            'mean': float(np.mean(values)),
+            'median': float(median),
+            'std': float(np.std(values)),
+            'mad': float(max(mad, self.min_mad)),
+            'min': float(np.min(values)),
+            'max': float(np.max(values)),
+            'count': len(values)
         }
+        
+    def get_current_stats(self) -> Dict[str, float]:
+        """Get current statistics for monitoring."""
+        stats = self._calculate_stats()
+        if len(self.values) >= self.warmup_period:
+            context_factor = self.get_context_factor()
+            stats['threshold'] = stats['median'] + self.lambda_val * stats['mad'] * context_factor
+            stats['context_factor'] = context_factor
+        else:
+            stats['threshold'] = 0.85  # Default threshold
+            stats['context_factor'] = 1.0
+        stats['history_size'] = len(self.values)
+        return stats
+        
+    def reset(self) -> None:
+        """Reset the threshold state"""
+        self.values = []
+        self.timestamps = []
+        self._init_context_factors()
