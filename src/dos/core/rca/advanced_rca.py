@@ -713,19 +713,299 @@ class AdvancedRCA:
         return [k for k, v in anomalies.items() if v > self.min_confidence]
 
     def _augment_topology(self, topology: nx.DiGraph, df: pd.DataFrame) -> nx.DiGraph:
-        """Augment topology with data-driven relationships."""
-        try:
-            # Create a copy of the topology
-            augmented = topology.copy()
+        """
+        Augment the topology with data-driven relationships.
+        
+        Args:
+            topology: Initial topology graph
+            df: Time series data
             
-            # Add data-driven relationships
-            for i, source in enumerate(df.columns):
-                for j, target in enumerate(df.columns):
-                    if i != j and not augmented.has_edge(source, target):
-                        # Add edge with low confidence
-                        augmented.add_edge(source, target, weight=0.1, source='data_driven')
+        Returns:
+            Augmented topology graph
+        """
+        # Make a copy to avoid modifying the input
+        augmented = topology.copy()
+        
+        # Add data-driven edges based on correlation and domain knowledge
+        correlation_matrix = df.corr().abs()
+        
+        for i, node1 in enumerate(df.columns):
+            for j, node2 in enumerate(df.columns[i+1:], i+1):
+                if node1 != node2 and correlation_matrix.iloc[i, j] > 0.7:
+                    # Add edge in both directions with correlation as weight
+                    if not augmented.has_edge(node1, node2):
+                        augmented.add_edge(node1, node2, weight=correlation_matrix.iloc[i, j], 
+                                        type='data_driven')
+                    if not augmented.has_edge(node2, node1):
+                        augmented.add_edge(node2, node1, weight=correlation_matrix.iloc[i, j], 
+                                        type='data_driven')
+        
+        return augmented
+
+
+class AdvancedRCACausal(AdvancedRCA):
+    """
+    Enhanced RCA with advanced causal inference capabilities.
+    """
+    
+    def estimate_intervention_effects(self, 
+                                   df: pd.DataFrame, 
+                                   causal_graph: nx.DiGraph,
+                                   method: str = 'propensity_score',
+                                   n_bootstrap: int = 100) -> Dict[Tuple[str, str], Dict]:
+        """
+        Estimate intervention effects using specified method.
+        
+        Args:
+            df: DataFrame with time series data
+            causal_graph: Causal graph
+            method: Estimation method ('propensity_score', 'matching', 'regression')
+            n_bootstrap: Number of bootstrap samples for confidence intervals
             
-            return augmented
-        except Exception as e:
-            self.logger.error(f"Error augmenting topology: {str(e)}")
-            return topology if topology is not None else nx.DiGraph()
+        Returns:
+            Dictionary mapping (cause, effect) to effect estimates
+        """
+        effects = {}
+        
+        for u, v in causal_graph.edges():
+            try:
+                if method == 'propensity_score':
+                    effect = self._estimate_with_propensity_score(df, u, v)
+                elif method == 'matching':
+                    effect = self._estimate_with_matching(df, u, v)
+                else:
+                    effect = self._estimate_with_regression(df, u, v)
+                
+                # Add bootstrap confidence intervals if requested
+                if n_bootstrap > 1:
+                    bootstrap_effects = [
+                        self._bootstrap_effect(df, u, v, method) 
+                        for _ in range(n_bootstrap)
+                    ]
+                    effect['ci_lower'] = np.percentile(bootstrap_effects, 2.5)
+                    effect['ci_upper'] = np.percentile(bootstrap_effects, 97.5)
+                
+                effects[(u, v)] = effect
+                
+            except Exception as e:
+                self.logger.warning(f"Failed to estimate effect {u}->{v}: {str(e)}")
+                continue
+                
+        return effects
+    
+    def _estimate_with_propensity_score(self, 
+                                      df: pd.DataFrame, 
+                                      treatment: str, 
+                                      outcome: str) -> Dict[str, float]:
+        """
+        Estimate treatment effect using propensity score weighting.
+        """
+        # Prepare data
+        X = df[[c for c in df.columns if c != outcome]]  # Covariates
+        y = df[outcome]
+        t = (df[treatment] > df[treatment].median()).astype(int)  # Binarize treatment
+        
+        # Estimate propensity scores
+        ps_model = LogisticRegression(penalty='l2', C=1.0, max_iter=1000)
+        ps_model.fit(X, t)
+        ps = ps_model.predict_proba(X)[:, 1]
+        
+        # Calculate weights
+        weights = np.where(
+            t == 1,
+            1 / np.maximum(ps, 0.05),  # Clip to avoid extreme weights
+            1 / np.maximum(1 - ps, 0.05)
+        )
+        
+        # Weighted regression
+        X_adj = sm.add_constant(df[[treatment]])
+        wls_model = sm.WLS(y, X_adj, weights=weights)
+        wls_results = wls_model.fit()
+        
+        return {
+            'effect': wls_results.params[1],
+            'p_value': wls_results.pvalues[1],
+            'method': 'propensity_score'
+        }
+    
+    def _estimate_with_matching(self, 
+                              df: pd.DataFrame, 
+                              treatment: str, 
+                              outcome: str,
+                              n_neighbors: int = 5) -> Dict[str, float]:
+        """
+        Estimate treatment effect using nearest neighbor matching.
+        """
+        from sklearn.neighbors import NearestNeighbors
+        
+        # Prepare data
+        X = df[[c for c in df.columns if c != outcome]]  # Covariates
+        y = df[outcome].values
+        t = (df[treatment] > df[treatment].median()).astype(int).values  # Treatment
+        X_std = StandardScaler().fit_transform(X)
+        
+        # Fit nearest neighbors
+        nbrs = NearestNeighbors(n_neighbors=n_neighbors).fit(X_std)
+        
+        # Find matches for each treated unit
+        treated_idx = np.where(t == 1)[0]
+        control_idx = np.where(t == 0)[0]
+        
+        # Calculate treatment effect for each treated unit
+        treatment_effects = []
+        for i in treated_idx:
+            # Find nearest neighbors in control group
+            _, neighbor_indices = nbrs.kneighbors(X_std[i].reshape(1, -1))
+            matched_controls = [idx for idx in neighbor_indices[0] if idx in control_idx]
+            
+            if matched_controls:
+                # Calculate treatment effect
+                treatment_effect = y[i] - np.mean(y[matched_controls])
+                treatment_effects.append(treatment_effect)
+        
+        # Calculate average treatment effect
+        ate = np.mean(treatment_effects) if treatment_effects else 0
+        p_value = stats.ttest_1samp(treatment_effects, 0).pvalue if treatment_effects else 1.0
+        
+        return {
+            'effect': ate,
+            'p_value': p_value,
+            'n_treated': len(treated_idx),
+            'method': 'matching'
+        }
+    
+    def estimate_counterfactual(self,
+                              df: pd.DataFrame,
+                              treatment: str,
+                              outcome: str,
+                              treatment_value: float,
+                              method: str = 'linear') -> Dict[str, Any]:
+        """
+        Estimate counterfactual outcomes.
+        
+        Args:
+            df: DataFrame with observational data
+            treatment: Name of treatment variable
+            outcome: Name of outcome variable
+            treatment_value: Value to set treatment to
+            method: Method for estimation ('linear', 'rf')
+            
+        Returns:
+            Dictionary with counterfactual estimates
+        """
+        # Prepare data
+        X = df[[c for c in df.columns if c != outcome]]  # Covariates
+        y = df[outcome]
+        
+        if method == 'rf':
+            model = RandomForestRegressor(n_estimators=100, random_state=42)
+        else:  # linear
+            X = sm.add_constant(X)
+            model = sm.OLS(y, X).fit()
+        
+        # Create counterfactual data
+        X_cf = X.copy()
+        X_cf[treatment] = treatment_value
+        
+        # Predict counterfactual
+        if method == 'rf':
+            model.fit(X, y)
+            y_cf = model.predict(X_cf)
+        else:
+            y_cf = model.predict(X_cf)
+        
+        # Calculate treatment effect
+        ate = np.mean(y_cf - y)
+        
+        return {
+            'expected_outcome': float(np.mean(y_cf)),
+            'treatment_effect': float(ate),
+            'method': method
+        }
+    
+    def _bootstrap_effect(self,
+                        df: pd.DataFrame,
+                        treatment: str,
+                        outcome: str,
+                        method: str) -> float:
+        """
+        Bootstrap a single effect estimate.
+        """
+        # Sample with replacement
+        sample_idx = np.random.choice(len(df), size=len(df), replace=True)
+        df_sample = df.iloc[sample_idx]
+        
+        # Estimate effect
+        if method == 'propensity_score':
+            effect = self._estimate_with_propensity_score(df_sample, treatment, outcome)
+        elif method == 'matching':
+            effect = self._estimate_with_matching(df_sample, treatment, outcome)
+        else:
+            effect = self._estimate_with_regression(df_sample, treatment, outcome)
+            
+        return effect['effect']
+    
+    def _estimate_with_regression(self,
+                                df: pd.DataFrame,
+                                treatment: str,
+                                outcome: str) -> Dict[str, float]:
+        """
+        Simple regression-based effect estimation.
+        """
+        X = sm.add_constant(df[[treatment]])
+        y = df[outcome]
+        
+        model = sm.OLS(y, X).fit()
+        
+        return {
+            'effect': model.params[1],
+            'p_value': model.pvalues[1],
+            'method': 'regression'
+        }
+    
+    def estimate_heterogeneous_effects(self,
+                                     df: pd.DataFrame,
+                                     treatment: str,
+                                     outcome: str,
+                                     effect_modifiers: List[str]) -> Dict[str, Any]:
+        """
+        Estimate heterogeneous treatment effects.
+        
+        Args:
+            df: DataFrame with data
+            treatment: Name of treatment variable
+            outcome: Name of outcome variable
+            effect_modifiers: List of variables that modify treatment effect
+            
+        Returns:
+            Dictionary with heterogeneous effects
+        """
+        # Prepare data
+        X = df[effect_modifiers + [treatment]].copy()
+        X = pd.get_dummies(X, columns=effect_modifiers, drop_first=True)
+        
+        # Add interaction terms
+        for col in effect_modifiers:
+            if col in X.columns:  # Check if column exists after one-hot encoding
+                X[f'{col}_x_treatment'] = X[col] * X[treatment]
+        
+        X = sm.add_constant(X)
+        y = df[outcome]
+        
+        # Fit model
+        model = sm.OLS(y, X).fit()
+        
+        # Extract heterogeneous effects
+        effects = {}
+        for col in effect_modifiers:
+            if f'{col}_x_treatment' in model.params:
+                effects[col] = {
+                    'effect': model.params[f'{col}_x_treatment'],
+                    'p_value': model.pvalues[f'{col}_x_treatment']
+                }
+        
+        return {
+            'overall_effect': model.params[treatment],
+            'heterogeneous_effects': effects,
+            'model_summary': str(model.summary())
+        }
