@@ -9,9 +9,124 @@ import asyncio
 import random
 import time
 from datetime import datetime, timedelta
-import numpy as np
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Tuple, DefaultDict
+from collections import defaultdict
 import json
+
+# Machine learning and graph dependencies
+import numpy as np
+import networkx as nx
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from torch_geometric.data import Data
+from torch_geometric.nn import GATv2Conv
+
+class DependencyGraph:
+    """Manages service dependencies and metrics in a directed graph structure.
+    
+    This class provides functionality to track service dependencies, collect metrics,
+    and convert the dependency graph into a format suitable for graph neural networks.
+    """
+    
+    def __init__(self):
+        """Initialize the dependency graph with empty data structures."""
+        self.graph = nx.DiGraph()  # Directed graph to represent service dependencies
+        self.service_indices = {}  # Mapping from service names to node indices
+        self.edge_weights = {}     # Weights for edges (dependencies)
+        self.metrics_history = defaultdict(list)  # Historical metrics for each service
+        
+    def add_service(self, service_name: str) -> int:
+        """Add a service node to the graph if it doesn't exist.
+        
+        Args:
+            service_name: Name of the service to add
+            
+        Returns:
+            int: The index assigned to the service
+        """
+        if service_name not in self.service_indices:
+            idx = len(self.service_indices)
+            self.service_indices[service_name] = idx
+            self.graph.add_node(service_name)
+        return self.service_indices[service_name]
+    
+    def add_dependency(self, source: str, target: str, weight: float = 1.0) -> Tuple[int, int]:
+        """Add a dependency edge between services with a weight.
+        
+        Args:
+            source: Name of the source service
+            target: Name of the target service
+            weight: Strength of the dependency (default: 1.0)
+            
+        Returns:
+            Tuple[int, int]: Indices of the source and target nodes
+        """
+        src_idx = self.add_service(source)
+        tgt_idx = self.add_service(target)
+        self.graph.add_edge(source, target, weight=weight)
+        self.edge_weights[(source, target)] = weight
+        return src_idx, tgt_idx
+    
+    def get_service_metrics(self, service: str, window: int = 10) -> np.ndarray:
+        """Get recent metrics for a service as a numpy array.
+        
+        Args:
+            service: Name of the service
+            window: Number of recent metrics to consider (default: 10)
+            
+        Returns:
+            np.ndarray: Averaged metrics [cpu, memory, latency, error_rate]
+        """
+        metrics = self.metrics_history.get(service, [])
+        if not metrics:
+            return np.zeros(4)  # cpu, memory, latency, error_rate
+        
+        # Get last 'window' metrics or all if fewer exist
+        recent = metrics[-window:]
+        # Average each metric type
+        return np.mean([m for m in recent], axis=0)
+    
+    def update_metrics(self, service: str, metrics: Dict[str, float]):
+        """Update metrics for a service.
+        
+        Args:
+            service: Name of the service
+            metrics: Dictionary containing metric values
+        """
+        # Convert metrics dict to numpy array in consistent order
+        metric_values = [
+            metrics.get('cpu', 0),
+            metrics.get('memory', 0),
+            metrics.get('latency_ms', 0),
+            metrics.get('error_rate', 0)
+        ]
+        self.metrics_history[service].append(np.array(metric_values))
+        
+    def get_graph_data(self) -> Data:
+        """Convert the dependency graph to PyTorch Geometric Data object.
+        
+        Returns:
+            Data: PyTorch Geometric Data object with node features and edge indices
+        """
+        # Get node features (recent metrics)
+        node_features = []
+        for service in sorted(self.service_indices.keys()):
+            features = self.get_service_metrics(service)
+            node_features.append(features)
+        
+        # Get edge indices and weights
+        edge_index = []
+        edge_weights = []
+        for src, tgt in self.graph.edges():
+            edge_index.append([self.service_indices[src], self.service_indices[tgt]])
+            edge_weights.append(self.edge_weights.get((src, tgt), 1.0))
+        
+        return Data(
+            x=torch.tensor(node_features, dtype=torch.float),
+            edge_index=torch.tensor(edge_index, dtype=torch.long).t().contiguous(),
+            edge_attr=torch.tensor(edge_weights, dtype=torch.float).view(-1, 1)
+        )
 
 # Mock data generators
 class ServiceGenerator:
@@ -27,7 +142,8 @@ class ServiceGenerator:
         self.last_metrics = {}
         self.dependencies = self._init_dependencies()
         self.dependency_health = {dep: 1.0 for dep in self.dependencies}  # 1.0 = fully healthy
-        
+
+    
     def _init_dependencies(self) -> List[str]:
         """Define service dependencies."""
         deps = {
@@ -163,6 +279,69 @@ class CloudEventGenerator:
             "description": f"Cloud event: {event_type} in {random.choice(self.regions)}"
         }
 
+
+class NetworkPartitionSimulator:
+    """Simulate network partitions between services."""
+    
+    def __init__(self):
+        self.active_partitions = set()
+        self.network_health = {}  # Tracks health of network paths
+        
+    def create_partition(self, services: List[str], duration: int):
+        """Create a network partition between services.
+        
+        Args:
+            services: List of service names in the partition
+            duration: How long the partition should last (seconds)
+        """
+        partition_id = str(uuid.uuid4())
+        self.active_partitions.add(partition_id)
+        
+        # Initialize network health for these services if not exists
+        for service in services:
+            if service not in self.network_health:
+                self.network_health[service] = {}
+            
+        # Block communication between all pairs of services in the partition
+        for i, src in enumerate(services):
+            for dst in services[i+1:]:
+                # Two-way partition
+                self.network_health[src][dst] = 0.0  # 0.0 = completely blocked
+                self.network_health[dst][src] = 0.0
+        
+        # Schedule recovery
+        asyncio.get_event_loop().call_later(
+            duration, 
+            lambda: self._heal_partition(partition_id, services)
+        )
+        
+        return partition_id
+        
+    def _heal_partition(self, partition_id: str, services: List[str]):
+        """Heal a network partition."""
+        if partition_id not in self.active_partitions:
+            return
+            
+        # Restore network health between services
+        for i, src in enumerate(services):
+            for dst in services[i+1:]:
+                if src in self.network_health and dst in self.network_health[src]:
+                    self.network_health[src][dst] = 1.0  # 1.0 = fully connected
+                    self.network_health[dst][src] = 1.0
+        
+        self.active_partitions.remove(partition_id)
+    
+    def get_network_health(self, src: str, dst: str) -> float:
+        """Get the health of the network path between two services.
+        
+        Returns:
+            float: 0.0 (completely blocked) to 1.0 (fully connected)
+        """
+        if src not in self.network_health or dst not in self.network_health[src]:
+            return 1.0  # Default to healthy if no partition exists
+        return self.network_health[src].get(dst, 1.0)
+
+
 class IncidentSimulator:
     """Simulate different types of incidents."""
     
@@ -287,6 +466,38 @@ class IncidentSimulator:
             "start_time": datetime.utcnow().isoformat(),
             "duration_seconds": duration
         }
+
+    def _degrade_dependent_services(self, service: str, duration: int):
+        """Simulate degradation of dependent services over time."""
+        affected_services = self._get_dependent_services(service)
+        end_time = datetime.utcnow() + timedelta(seconds=duration)
+        
+        while datetime.utcnow() < end_time:
+            for affected in affected_services:
+                # Degrade based on distance from root cause
+                severity = 1.0 / (affected_services.index(affected) + 1)
+                self._degrade_service(affected, severity)
+            time.sleep(1)  # Update every second
+
+    def _simulate_cascading_failure(self, service: str, duration: int) -> Dict:
+        # Start the cascading degradation in a separate thread
+        import threading
+        degradation_thread = threading.Thread(
+            target=self._degrade_dependent_services,
+            args=(service, duration)
+        )
+        degradation_thread.daemon = True
+        degradation_thread.start()
+        
+        # Return the incident details
+        return {
+            "type": "cascading_failure",
+            "service": service,
+            "severity": "critical",
+            "description": f"Cascading failure starting from {service}",
+            "start_time": datetime.utcnow().isoformat(),
+            "duration_seconds": duration
+        }
         
     def _simulate_deployment_issue(self, service: str, duration: int) -> Dict:
         return {
@@ -307,6 +518,279 @@ class IncidentSimulator:
             "start_time": datetime.utcnow().isoformat(),
             "duration_seconds": duration
         }
+
+class LoadTestScenario:
+    def __init__(self, base_url: str):
+        self.base_url = base_url
+        self.session = aiohttp.ClientSession()
+        
+    async def simulate_user_workflow(self, user_id: str):
+        """Simulate a realistic user workflow."""
+        try:
+            # 1. Browse products
+            products = await self._get_products()
+            
+            # 2. View product details
+            product_id = random.choice(products)['id']
+            await self._view_product(product_id)
+            
+            # 3. Add to cart
+            await self._add_to_cart(user_id, product_id)
+            
+            # 4. Checkout
+            await self._checkout(user_id)
+            
+        except Exception as e:
+            logger.error(f"Error in user workflow: {e}")
+
+class ChaosExperiment:
+    def __init__(self, k8s_client):
+        self.k8s_client = k8s_client
+        
+    async def run_pod_failure(self, namespace: str, label_selector: str, count: int):
+        """Randomly terminate pods matching the label selector."""
+        pods = await self.k8s_client.list_namespaced_pod(
+            namespace=namespace,
+            label_selector=label_selector
+        )
+        
+        # Select random pods to kill
+        pods_to_kill = random.sample(pods.items, min(count, len(pods.items)))
+        
+        for pod in pods_to_kill:
+            await self.k8s_client.delete_namespaced_pod(
+                name=pod.metadata.name,
+                namespace=namespace
+            )
+            logger.info(f"Terminated pod {pod.metadata.name}")
+
+# Add this right after the IncidentSimulator class
+class NetworkPartitionSimulator:
+    """Simulates network partitions between groups of services."""
+    
+    def __init__(self):
+        self.active_partitions = []
+        
+    def create_partition(self, service_groups, duration=30):
+        """Create a network partition between the given service groups."""
+        partition = {
+            'groups': service_groups,
+            'end_time': time.time() + duration
+        }
+        self.active_partitions.append(partition)
+        return partition
+    
+    def update_service_health(self, service_name):
+        """Update the health of a service based on active partitions."""
+        health = 1.0  # Default to healthy
+        
+        for partition in self.active_partitions:
+            service_group = next((g for g in partition['groups'] if service_name in g), None)
+            if service_group is None:
+                continue
+                
+            other_services = [s for g in partition['groups'] for s in g if g != service_group]
+            health = max(0.1, health - (0.1 * len(other_services)))
+            
+        return health
+
+
+class ConfigManager:
+    """Manages service configurations with version control support."""
+    
+    def __init__(self, git_repo: str, working_dir: str = "/tmp/configs"):
+        """Initialize the ConfigManager.
+        
+        Args:
+            git_repo: URL of the git repository containing configurations
+            working_dir: Local directory to clone the repository into
+        """
+        self.git_repo = git_repo
+        self.working_dir = working_dir
+        self.configs = {}  # service_name -> {version -> config}
+        self.current_versions = {}  # service_name -> version
+        
+    async def sync_configs(self):
+        """Sync configurations from git repository."""
+        try:
+            # Clone or pull the latest configs
+            if not os.path.exists(self.working_dir):
+                os.makedirs(self.working_dir, exist_ok=True)
+                await self._run_command(f"git clone {self.git_repo} {self.working_dir}")
+            else:
+                await self._run_command(f"git -C {self.working_dir} pull")
+                
+            # Load all configs
+            self._load_configs()
+            
+        except Exception as e:
+            logger.error(f"Failed to sync configs: {str(e)}")
+            raise
+            
+    async def rollback_config(self, service: str, version: str):
+        """Rollback to a previous configuration version.
+        
+        Args:
+            service: Name of the service to rollback
+            version: Version to rollback to
+        """
+        if service not in self.configs:
+            raise ValueError(f"Unknown service: {service}")
+            
+        if version not in self.configs[service]:
+            raise ValueError(f"Version {version} not found for service {service}")
+            
+        # Update current version
+        self.current_versions[service] = version
+        logger.info(f"Rolled back {service} to config version {version}")
+        
+        # Apply the config (in a real implementation, this would trigger a service reload)
+        await self._apply_config(service, self.configs[service][version])
+        
+    def _load_configs(self):
+        """Load all configurations from the working directory."""
+        config_dir = os.path.join(self.working_dir, "configs")
+        if not os.path.exists(config_dir):
+            return
+            
+        for service_name in os.listdir(config_dir):
+            service_dir = os.path.join(config_dir, service_name)
+            if os.path.isdir(service_dir):
+                self._load_service_configs(service_name, service_dir)
+    
+    def _load_service_configs(self, service_name: str, service_dir: str):
+        """Load all versions of config for a specific service."""
+        if service_name not in self.configs:
+            self.configs[service_name] = {}
+            
+        for version_file in os.listdir(service_dir):
+            if version_file.endswith('.json'):
+                version = version_file[:-5]  # Remove .json extension
+                with open(os.path.join(service_dir, version_file)) as f:
+                    self.configs[service_name][version] = json.load(f)
+                    
+                # Set the latest version as current if not set
+                if service_name not in self.current_versions:
+                    self.current_versions[service_name] = version
+    
+    async def _apply_config(self, service: str, config: dict):
+        """Apply configuration to a service."""
+        # In a real implementation, this would trigger a service reload
+        # or configuration update mechanism
+        logger.info(f"Applying config to {service}: {json.dumps(config, indent=2)}")
+        
+    async def _run_command(self, command: str) -> str:
+        """Run a shell command and return its output."""
+        process = await asyncio.create_subprocess_shell(
+            command,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE
+        )
+        
+        stdout, stderr = await process.communicate()
+        
+        if process.returncode != 0:
+            raise RuntimeError(f"Command failed: {stderr.decode()}")
+            
+        return stdout.decode()
+
+
+class MonitoringSystem:
+    """Monitors service metrics and detects anomalies."""
+    
+    def __init__(self, alert_threshold: float = 0.9):
+        """Initialize the MonitoringSystem.
+        
+        Args:
+            alert_threshold: Threshold for triggering alerts (0.0 to 1.0)
+        """
+        self.alerts = []
+        self.metrics_history = []
+        self.alert_threshold = alert_threshold
+        self.metric_baselines = {}
+        
+    async def process_metrics(self, metrics: Dict):
+        """Process and analyze metrics.
+        
+        Args:
+            metrics: Dictionary containing service metrics
+        """
+        self.metrics_history.append(metrics)
+        
+        # Update baselines
+        self._update_baselines(metrics)
+        
+        # Check for anomalies
+        if self._detect_anomaly(metrics):
+            alert = self._create_alert(metrics)
+            self.alerts.append(alert)
+            await self._notify_team(alert)
+    
+    def _update_baselines(self, metrics: Dict):
+        """Update baseline metrics for anomaly detection."""
+        service = metrics.get('service')
+        if not service:
+            return
+            
+        if service not in self.metric_baselines:
+            self.metric_baselines[service] = {
+                'cpu': metrics.get('cpu', 0.0),
+                'memory': metrics.get('memory', 0.0),
+                'latency': metrics.get('latency_ms', 0.0),
+                'error_rate': metrics.get('error_rate', 0.0),
+                'sample_count': 1
+            }
+        else:
+            baseline = self.metric_baselines[service]
+            # Simple moving average
+            alpha = 0.1  # Learning rate
+            baseline['cpu'] = (1 - alpha) * baseline['cpu'] + alpha * metrics.get('cpu', 0.0)
+            baseline['memory'] = (1 - alpha) * baseline['memory'] + alpha * metrics.get('memory', 0.0)
+            baseline['latency'] = (1 - alpha) * baseline['latency'] + alpha * metrics.get('latency_ms', 0.0)
+            baseline['error_rate'] = (1 - alpha) * baseline['error_rate'] + alpha * metrics.get('error_rate', 0.0)
+            baseline['sample_count'] += 1
+    
+    def _detect_anomaly(self, metrics: Dict) -> bool:
+        """Detect anomalies in metrics.
+        
+        Returns:
+            bool: True if an anomaly is detected, False otherwise
+        """
+        service = metrics.get('service')
+        if not service or service not in self.metric_baselines:
+            return False
+            
+        baseline = self.metric_baselines[service]
+        
+        # Check for anomalies in different metrics
+        cpu_anomaly = (metrics.get('cpu', 0) / max(baseline['cpu'], 0.01)) > 2.0  # 2x CPU
+        mem_anomaly = (metrics.get('memory', 0) / max(baseline['memory'], 0.01)) > 1.5  # 1.5x memory
+        error_anomaly = metrics.get('error_rate', 0) > (baseline['error_rate'] * 3)  # 3x error rate
+        
+        return cpu_anomaly or mem_anomaly or error_anomaly
+    
+    def _create_alert(self, metrics: Dict) -> Dict:
+        """Create an alert from anomalous metrics."""
+        return {
+            'timestamp': datetime.utcnow().isoformat(),
+            'service': metrics.get('service', 'unknown'),
+            'severity': 'high',
+            'message': 'Anomaly detected in service metrics',
+            'metrics': metrics,
+            'status': 'open'
+        }
+    
+    async def _notify_team(self, alert: Dict):
+        """Notify the team about an alert."""
+        # In a real implementation, this would send a notification via email, Slack, etc.
+        logger.warning(f"ALERT: {alert['message']} for {alert['service']}")
+        logger.debug(f"Alert details: {json.dumps(alert, indent=2)}")
+
+    
+    def cleanup_expired_partitions(self):
+        now = time.time()
+        self.active_partitions = [p for p in self.active_partitions 
+                                if p['end_time'] > now]
 
 class DOSSimulation:
     """Main simulation class for DOS demonstration with dependency awareness."""
@@ -352,7 +836,38 @@ class DOSSimulation:
         self.active_feature_flags = {}
         self.cloud_events = []
         self.metrics_history = {service: [] for service in self.services}
+        
+        # Initialize GNN components
+        self.dependency_graph = DependencyGraph()
+        self.model = DOSGNN(
+            input_dim=4,  # cpu, memory, latency, error_rate
+            hidden_dim=64,
+            output_dim=1
+        )
+        self.optimizer = torch.optim.Adam(self.model.parameters(), lr=0.001)
+        self.criterion = nn.BCELoss()
+        
+        # Initialize service dependencies
+        self._initialize_dependencies()
 
+    def _initialize_dependencies(self):
+        """Initialize the service dependency graph."""
+        # Example dependencies - adjust based on your architecture
+        dependencies = [
+            ("api-gateway", "user-service"),
+            ("api-gateway", "product-service"),
+            ("api-gateway", "order-service"),
+            ("order-service", "payment-service"),
+            ("order-service", "inventory-service"),
+            ("user-service", "database"),
+            ("product-service", "database"),
+            ("inventory-service", "database"),
+            ("payment-service", "payment-processor")
+        ]
+        
+        for src, tgt in dependencies:
+            self.dependency_graph.add_dependency(src, tgt)
+            
     async def _update_dependency_health(self):
         """Update health status of all service dependencies."""
         for service_name, generator in self.service_generators.items():
@@ -393,9 +908,16 @@ class DOSSimulation:
             all_metrics[service_name] = metrics
             self.metrics_history[service_name].append(metrics)
             
+            # Update dependency graph with new metrics
+            self.dependency_graph.update_metrics(service_name, metrics)
+            
             # Keep history size manageable
             if len(self.metrics_history[service_name]) > 100:
                 self.metrics_history[service_name].pop(0)
+        
+        # Train the model and detect anomalies
+        await self._train_model()
+        await self._detect_anomalies()
         
         # Handle config changes, feature flags, and cloud events
         await self._handle_system_events()
@@ -411,6 +933,75 @@ class DOSSimulation:
         
         # Small delay to prevent UI flicker
         await asyncio.sleep(2)
+        
+    async def _train_model(self):
+        """Train the GNN model on the latest metrics."""
+        try:
+            # Get graph data
+            graph_data = self.dependency_graph.get_graph_data()
+            
+            # Prepare temporal data (last 10 timesteps)
+            temporal_data = []
+            for service in self.services:
+                metrics = self.dependency_graph.get_service_metrics(service, window=10)
+                temporal_data.append(metrics)
+            
+            temporal_data = torch.tensor(np.array(temporal_data), dtype=torch.float32)
+            temporal_data = temporal_data.unsqueeze(0)  # Add batch dimension
+            
+            # Forward pass
+            self.model.train()
+            self.optimizer.zero_grad()
+            
+            scores, _ = self.model(graph_data, temporal_data)
+            
+            # Simple binary classification (anomaly or not)
+            # In a real implementation, you'd have labeled data
+            # For now, we'll use a simple self-supervised approach
+            loss = self.criterion(scores, torch.zeros_like(scores))
+            
+            # Backward pass
+            loss.backward()
+            self.optimizer.step()
+            
+            # Update adaptive threshold
+            self.model.update_threshold(scores)
+            
+        except Exception as e:
+            logger.error(f"Error training model: {str(e)}")
+    
+    async def _detect_anomalies(self):
+        """Detect anomalies using the trained model."""
+        try:
+            self.model.eval()
+            graph_data = self.dependency_graph.get_graph_data()
+            
+            # Prepare temporal data
+            temporal_data = []
+            for service in self.services:
+                metrics = self.dependency_graph.get_service_metrics(service, window=10)
+                temporal_data.append(metrics)
+            
+            temporal_data = torch.tensor(np.array(temporal_data), dtype=torch.float32)
+            temporal_data = temporal_data.unsqueeze(0)  # Add batch dimension
+            
+            with torch.no_grad():
+                scores, attn_weights = self.model(graph_data, temporal_data)
+                
+                # Check for anomalies
+                for i, service in enumerate(self.services):
+                    if self.model.is_anomaly(scores[i]):
+                        logger.warning(f"Anomaly detected in {service}: score={scores[i].item():.4f}")
+                        # Trigger alert or remediation
+                        self._handle_anomaly(service, scores[i].item())
+                        
+        except Exception as e:
+            logger.error(f"Error detecting anomalies: {str(e)}")
+    
+    def _handle_anomaly(self, service: str, score: float):
+        """Handle a detected anomaly."""
+        # Implement your alerting/remediation logic here
+        print(f"🚨 ANOMALY DETECTED in {service} (score: {score:.4f})")
 
     def _update_display(self, all_metrics, timestamp):
         """Update the console display with current status."""
@@ -534,45 +1125,72 @@ async def main():
 class TestScenarios:
     """Predefined test scenarios for the simulation with dependency awareness."""
     
+    def __init__(self):
+        self.network_partition = NetworkPartitionSimulator()
+    
+    async def _run_with_network_partition(self, simulation, service_groups, duration=15):
+        """Helper method to run a scenario with a network partition."""
+        print(f"   • Creating network partition for {duration} seconds...")
+        self.network_partition.create_partition(service_groups, duration)
+        
+        # Update health for all services in the partition
+        all_services = [s for group in service_groups for s in group]
+        for svc in all_services:
+            if svc in simulation.service_generators:
+                health = self.network_partition.update_service_health(svc)
+                simulation.service_generators[svc].update_dependency_health("network-partition", health)
+        
+        # Wait for partition to be active
+        await asyncio.sleep(5)
+        
+        # Clean up expired partitions
+        self.network_partition.cleanup_expired_partitions()
+        
+        # Restore health after partition
+        for svc in all_services:
+            if svc in simulation.service_generators:
+                simulation.service_generators[svc].update_dependency_health("network-partition", 1.0)
+
     @staticmethod
     async def rolling_update_scenario(simulation):
         """Simulate a rolling update with potential issues."""
-        print("🔄 Starting Rolling Update Scenario")
-        print("1. Deploying new version of order-service...")
+        print("\n" + "="*50)
+        print("🔄 ROLLING UPDATE SCENARIO")
+        print("="*50)
+        print("1. Starting rolling update of order-service...")
         
         # Get the order service and its dependencies
         order_service = simulation.service_generators["order-service"]
         dependencies = order_service.dependencies
         
-        # Simulate deployment start
-        for dep in dependencies:
-            simulation.service_generators[dep].update_dependency_health("order-service", 0.5)  # Partial degradation
-        
-        await asyncio.sleep(5)
-        print("2. New version deployed, monitoring...")
+        # Simulate deployment in batches (33% at a time)
+        batch_size = max(1, len(dependencies) // 3)
+        for i in range(0, len(dependencies), batch_size):
+            batch = dependencies[i:i+batch_size]
+            print(f"   • Updating batch {i//batch_size + 1}: {', '.join(batch)}")
+            for dep in batch:
+                simulation.service_generators[dep].update_dependency_health("order-service-update", 0.7)
+            await asyncio.sleep(3)
         
         # Simulate potential issues
         if random.random() > 0.3:  # 70% success rate
-            print("✅ Update successful")
+            print("✅ Update completed successfully")
             for dep in dependencies:
-                simulation.service_generators[dep].update_dependency_health("order-service", 1.0)
+                simulation.service_generators[dep].update_dependency_health("order-service-update", 1.0)
         else:
-            print("❌ Update failed, rolling back...")
-            # Simulate rollback impact
-            for dep in dependencies:
-                simulation.service_generators[dep].update_dependency_health("order-service", 0.3)
-            await asyncio.sleep(3)
-            print("✅ Rollback complete")
-        
-        print("📊 Final status:")
-        for dep in dependencies:
-            dep_health = simulation.service_generators[dep].dependency_health.get("order-service", 1.0)
-            print(f"   - {dep}: {'✅' if dep_health > 0.8 else '⚠️' if dep_health > 0.5 else '❌'}")
-    
+            print("❌ Issues detected during update, initiating rollback...")
+            for dep in reversed(dependencies):  # Rollback in reverse order
+                simulation.service_generators[dep].update_dependency_health("order-service-rollback", 0.4)
+                await asyncio.sleep(1)
+            print("✅ Rollback completed")
+
     @staticmethod
     async def feature_rollout_scenario(simulation):
         """Simulate a feature flag rollout with monitoring."""
-        print("🚩 Starting Feature Rollout Scenario")
+        print("\n" + "="*50)
+        print("🚩 FEATURE ROLLOUT SCENARIO")
+        print("="*50)
+        
         target_service = "payment-service"
         print(f"1. Enabling new payment processing in {target_service}...")
         
@@ -596,13 +1214,14 @@ class TestScenarios:
             service.update_dependency_health("feature-rollout", 0.0)  # Disable feature
             await asyncio.sleep(2)
             print("✅ Rollback complete")
-    
+
     @staticmethod
     async def cloud_outage_scenario(simulation):
         """Simulate a cloud region outage and failover."""
-        print("☁️ Starting Cloud Outage Scenario")
-        affected_region = "us-east-1"
-        print(f"1. Simulating network partition in {affected_region}...")
+        print("\n" + "="*50)
+        print("☁️ CLOUD OUTAGE SCENARIO")
+        print("="*50)
+        print("1. Simulating us-east-1 region failure...")
         
         # Find services in the affected region
         affected_services = [
@@ -614,7 +1233,6 @@ class TestScenarios:
         # Simulate outage impact
         for svc in affected_services:
             if svc in simulation.service_generators:
-                # Severely degrade dependent services
                 simulation.service_generators[svc].update_dependency_health("region-outage", 0.1)
         
         await asyncio.sleep(5)
@@ -623,7 +1241,6 @@ class TestScenarios:
         # Simulate failover to another region
         for svc in affected_services:
             if svc in simulation.service_generators:
-                # Gradually recover
                 simulation.service_generators[svc].update_dependency_health("region-outage", 0.5)
         
         await asyncio.sleep(5)
@@ -635,12 +1252,36 @@ class TestScenarios:
                 simulation.service_generators[svc].update_dependency_health("region-outage", 1.0)
         
         print("✅ Cloud Outage Scenario Complete")
-        print("   Affected services:", ", ".join(affected_services))
-    
+
+    async def network_partition_scenario(self, simulation):
+        """Simulate a network partition between services."""
+        print("\n" + "="*50)
+        print("🔌 NETWORK PARTITION SCENARIO")
+        print("="*50)
+        
+        # Create two partitions
+        partition_a = ["api-gateway", "user-service"]
+        partition_b = ["order-service", "payment-service"]
+        
+        print("1. Creating network partition between services...")
+        print(f"   • Partition A: {', '.join(partition_a)}")
+        print(f"   • Partition B: {', '.join(partition_b)}")
+        
+        # Create partition for 15 seconds
+        await self._run_with_network_partition(
+            simulation, 
+            [partition_a, partition_b],
+            duration=15
+        )
+        
+        print("✅ Network partition scenario completed")
+
     @staticmethod
     async def cascading_failure_scenario(simulation):
         """Simulate a cascading failure scenario."""
-        print("🌊 Starting Cascading Failure Scenario")
+        print("\n" + "="*50)
+        print("🌊 CASCADING FAILURE SCENARIO")
+        print("="*50)
         print("1. Database performance degradation detected...")
         
         # Start with database issues
@@ -681,7 +1322,43 @@ class TestScenarios:
                     svc.update_dependency_health(dep, 1.0)
         
         print("✅ Cascading Failure Scenario Complete")
-        print("   Recovery process completed successfully")
+
+    @staticmethod
+    async def cloud_region_failure_scenario(simulation):
+        """Simulate a complete cloud region failure."""
+        print("\n" + "="*50)
+        print("☁️ CLOUD REGION FAILURE SCENARIO")
+        print("="*50)
+        
+        affected_services = [
+            "api-gateway",
+            "user-service",
+            "order-service",
+            "payment-service"
+        ]
+        
+        print("1. Simulating us-east-1 region failure...")
+        for svc in affected_services:
+            if svc in simulation.service_generators:
+                simulation.service_generators[svc].update_dependency_health("region-outage", 0.0)  # Complete outage
+        
+        # Show impact
+        await asyncio.sleep(5)
+        print("2. Initiating failover to us-west-2...")
+        
+        # Simulate failover
+        for svc in affected_services:
+            if svc in simulation.service_generators:
+                simulation.service_generators[svc].update_dependency_health("region-failover", 0.6)  # Partial recovery
+        
+        # Complete recovery
+        await asyncio.sleep(5)
+        print("3. Services fully restored in us-west-2")
+        for svc in affected_services:
+            if svc in simulation.service_generators:
+                simulation.service_generators[svc].update_dependency_health("region-failover", 1.0)
+        
+        print("✅ Cloud region failover completed successfully")
 
 async def run_scenario(scenario_name: str):
     """Run a specific test scenario."""
@@ -715,6 +1392,141 @@ def main():
         # Default to normal simulation mode
         simulation = DOSSimulation()
         asyncio.run(simulation.run_simulation())
+
+
+class GATv2Layer(nn.Module):
+    """Graph Attention Network v2 layer with multi-head attention."""
+    
+    def __init__(self, in_features: int, out_features: int, heads: int = 4, 
+                 concat: bool = True, dropout: float = 0.2):
+        super().__init__()
+        self.gat_conv = GATv2Conv(
+            in_channels=in_features,
+            out_channels=out_features // heads if concat else out_features,
+            heads=heads,
+            concat=concat,
+            dropout=dropout,
+            edge_dim=1  # Edge weights
+        )
+        self.dropout = nn.Dropout(dropout)
+        
+    def forward(self, x: torch.Tensor, edge_index: torch.Tensor, 
+                edge_attr: torch.Tensor) -> torch.Tensor:
+        """Forward pass with edge attributes."""
+        x = self.gat_conv(x, edge_index, edge_attr=edge_attr)
+        return F.elu(self.dropout(x))
+
+
+class TemporalAttention(nn.Module):
+    """Temporal attention layer for time-series data."""
+    
+    def __init__(self, input_dim: int, hidden_dim: int, num_heads: int = 4):
+        super().__init__()
+        self.attention = nn.MultiheadAttention(
+            embed_dim=hidden_dim,
+            num_heads=num_heads,
+            dropout=0.2
+        )
+        self.lstm = nn.LSTM(
+            input_size=input_dim,
+            hidden_size=hidden_dim,
+            num_layers=2,
+            batch_first=True,
+            dropout=0.2,
+            bidirectional=True
+        )
+        self.layer_norm = nn.LayerNorm(hidden_dim * 2)  # For bidirectional LSTM
+        
+    def forward(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """x shape: (batch_size, seq_len, input_dim)"""
+        lstm_out, _ = self.lstm(x)  # (batch_size, seq_len, hidden_dim*2)
+        lstm_out = self.layer_norm(lstm_out)
+        
+        # Self-attention on the time dimension
+        attn_out, attn_weights = self.attention(
+            lstm_out.transpose(0, 1),  # (seq_len, batch_size, hidden_dim*2)
+            lstm_out.transpose(0, 1),
+            lstm_out.transpose(0, 1)
+        )
+        
+        return attn_out.transpose(0, 1), attn_weights
+
+
+class DOSGNN(nn.Module):
+    """Dependency-Oriented GNN for anomaly detection."""
+    
+    def __init__(self, input_dim: int, hidden_dim: int = 64, output_dim: int = 1):
+        super().__init__()
+        # Graph attention layers
+        self.gat1 = GATv2Layer(input_dim, hidden_dim, heads=4)
+        self.gat2 = GATv2Layer(hidden_dim, hidden_dim, heads=4, concat=False)
+        
+        # Temporal attention
+        self.temporal_attn = TemporalAttention(input_dim, hidden_dim // 2)
+        
+        # Output layers
+        self.fc = nn.Sequential(
+            nn.Linear(hidden_dim * 2, hidden_dim),  # *2 for bidirectional LSTM
+            nn.ReLU(),
+            nn.Dropout(0.2),
+            nn.Linear(hidden_dim, output_dim)
+        )
+        
+        # Adaptive thresholding
+        self.register_buffer('threshold', torch.tensor(0.0))
+        self.mad_estimator = MADEstimator()
+        
+    def forward(self, data: Data, temporal_data: torch.Tensor) -> torch.Tensor:
+        # Graph processing
+        x = F.elu(self.gat1(data.x, data.edge_index, data.edge_attr))
+        x = F.dropout(x, p=0.2, training=self.training)
+        x = self.gat2(x, data.edge_index, data.edge_attr)
+        
+        # Temporal processing
+        # temporal_data shape: (batch_size, seq_len, input_dim)
+        temp_out, attn_weights = self.temporal_attn(temporal_data)
+        
+        # Combine graph and temporal features
+        # Use the last timestep's output
+        combined = torch.cat([x, temp_out[:, -1, :x.size(1)]], dim=1)
+        
+        # Anomaly score
+        score = torch.sigmoid(self.fc(combined))
+        return score, attn_weights
+    
+    def update_threshold(self, scores: torch.Tensor):
+        """Update the adaptive threshold using MAD."""
+        scores_np = scores.detach().cpu().numpy()
+        self.threshold = torch.tensor(
+            self.mad_estimator.update(scores_np),
+            device=scores.device
+        )
+    
+    def is_anomaly(self, score: torch.Tensor) -> bool:
+        """Check if a score is anomalous based on current threshold."""
+        return (score > self.threshold).item()
+
+
+class MADEstimator:
+    """Median Absolute Deviation estimator for adaptive thresholding."""
+    
+    def __init__(self, window_size: int = 100, threshold: float = 3.0):
+        self.window_size = window_size
+        self.threshold = threshold
+        self.scores = []
+        
+    def update(self, new_scores: np.ndarray) -> float:
+        """Update the threshold using MAD."""
+        self.scores.extend(new_scores.flatten())
+        self.scores = self.scores[-self.window_size:]
+        
+        if len(self.scores) < 5:  # Need at least 5 samples
+            return np.median(self.scores) + 3 * 1.4826 * np.median(np.abs(self.scores - np.median(self.scores)))
+            
+        median = np.median(self.scores)
+        mad = 1.4826 * np.median(np.abs(self.scores - median))
+        return median + self.threshold * mad
+
 
 if __name__ == "__main__":
     import argparse
