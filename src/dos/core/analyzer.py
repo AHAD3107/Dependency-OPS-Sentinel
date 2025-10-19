@@ -261,18 +261,46 @@ class RemediationManager:
 class DependencyGraphAnalyzer(nn.Module):
     """
     Implements Algorithm 1: Real-time Anomaly Detection with graph-based analysis.
+    
+    Can use either standard GATv2Conv or specialized graph models from graph_models.py
     """
     
     def __init__(self, num_nodes: int, input_dim: int, window_size: int = 60,
-                 hidden_dim: int = 128, num_heads: int = 4, alpha: float = 0.7):
+                 hidden_dim: int = 128, num_heads: int = 4, alpha: float = 0.7,
+                 use_specialized_gat: bool = False):
         super().__init__()
         self.num_nodes = num_nodes
         self.window_size = window_size
         self.alpha = alpha
+        self.use_specialized_gat = use_specialized_gat
         
-        # Graph attention network
-        self.gat1 = GATv2Conv(input_dim, hidden_dim, heads=num_heads, dropout=0.2)
-        self.gat2 = GATv2Conv(hidden_dim * num_heads, hidden_dim, heads=1, concat=False)
+        # Graph attention network - use specialized or standard
+        if use_specialized_gat:
+            try:
+                from .graph_models import SpecializedGATv2
+                self.gat1 = SpecializedGATv2(
+                    in_channels=input_dim,
+                    hidden_channels=hidden_dim // num_heads,
+                    out_channels=hidden_dim,
+                    num_heads=num_heads,
+                    dropout=0.2
+                )
+                self.gat2 = SpecializedGATv2(
+                    in_channels=hidden_dim,
+                    hidden_channels=hidden_dim // num_heads,
+                    out_channels=hidden_dim,
+                    num_heads=1,
+                    dropout=0.2
+                )
+                logger.info("Using SpecializedGATv2 for graph analysis")
+            except ImportError:
+                logger.warning("SpecializedGATv2 not available, falling back to standard GATv2Conv")
+                self.use_specialized_gat = False
+                self.gat1 = GATv2Conv(input_dim, hidden_dim, heads=num_heads, dropout=0.2)
+                self.gat2 = GATv2Conv(hidden_dim * num_heads, hidden_dim, heads=1, concat=False)
+        else:
+            self.gat1 = GATv2Conv(input_dim, hidden_dim, heads=num_heads, dropout=0.2)
+            self.gat2 = GATv2Conv(hidden_dim * num_heads, hidden_dim, heads=1, concat=False)
         
         # Temporal analysis
         self.temporal_analyzer = TemporalAnalyzer(input_dim)

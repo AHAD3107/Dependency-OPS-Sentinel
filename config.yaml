@@ -61,6 +61,7 @@ ml_models:
     input_dim: 10  # Dimension of input features per node
     hidden_dim: 128  # Hidden dimension for neural networks
     window_size: 60  # Time window size for metrics buffer (seconds)
+    use_specialized_gat: false  # Use specialized GAT with multi-type attention heads
 
 # Caching configuration
 cache:

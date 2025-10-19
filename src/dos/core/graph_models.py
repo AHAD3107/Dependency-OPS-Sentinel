@@ -290,6 +290,9 @@ class TemporalLSTM(nn.Module):
         self.ln2 = nn.LayerNorm(hidden_dim)
         self.dropout = nn.Dropout(dropout)
         
+        # Feedforward layer
+        self.fc = nn.Linear(hidden_dim, hidden_dim)
+        
     def forward(
         self,
         x: torch.Tensor,
@@ -303,7 +306,7 @@ class TemporalLSTM(nn.Module):
             mask: Optional attention mask [batch_size, seq_len]
             
         Returns:
-            Sequence representation [batch_size, hidden_dim]
+            Sequence representation [batch_size, seq_len, hidden_dim]
         """
         # LSTM encoding
         lstm_out, _ = self.lstm(x)  # [batch_size, seq_len, hidden_dim]
@@ -319,10 +322,11 @@ class TemporalLSTM(nn.Module):
         # Residual connection and layer norm
         x = self.ln1(lstm_out + self.dropout(attn_out))
         
-        # Feedforward
+        # Feedforward with residual
         x = self.ln2(x + self.dropout(F.relu(self.fc(x))))
         
-        return x
+        # Return mean pooling over sequence
+        return x.mean(dim=1)  # [batch_size, hidden_dim]
 
 
 class GraphTemporalFusion(nn.Module):
@@ -410,144 +414,11 @@ class GraphTemporalFusion(nn.Module):
         fused = self.fusion(torch.cat([graph_emb, temporal_emb], dim=-1))
         
         return fused
-        
-        # Initialize weights
-        self.reset_parameters()
-    
-    def reset_parameters(self):
-        """Initialize parameters using Glorot initialization."""
-        nn.init.xavier_uniform_(self.performance_conv.lin_src.weight)
-        nn.init.xavier_uniform_(self.error_conv.lin_src.weight)
-        nn.init.xavier_uniform_(self.resource_conv.lin_src.weight)
-        nn.init.xavier_uniform_(self.traffic_conv.lin_src.weight)
-        nn.init.xavier_uniform_(self.proj.weight)
-        nn.init.constant_(self.proj.bias, 0)
-        nn.init.ones_(self.attention_weights)
-    
-    def forward(
-        self,
-        x: torch.Tensor,
-        edge_index: torch.Tensor,
-        edge_attr: Optional[torch.Tensor] = None,
-        edge_types: Optional[torch.Tensor] = None,
-        return_attention_weights: bool = False
-    ) -> Union[torch.Tensor, Tuple[torch.Tensor, torch.Tensor]]:
-        """
-        Forward pass with specialized attention heads.
-        
-        Args:
-            x: Node features [N, in_channels]
-            edge_index: Graph connectivity [2, E]
-            edge_attr: Edge features [E, edge_dim]
-            edge_types: Edge types [E] (0: performance, 1: error, 2: resource, 3: traffic)
-            return_attention_weights: Whether to return attention weights
-            
-        Returns:
-            Node embeddings [N, out_channels] or tuple of (embeddings, attention_weights)
-        """
-        # Apply each specialized attention head
-        x_perf = self.performance_conv(
-            x, edge_index, edge_attr=self._get_edge_features(edge_attr, edge_types, 0)
-        )
-        x_error = self.error_conv(
-            x, edge_index, edge_attr=self._get_edge_features(edge_attr, edge_types, 1)
-        )
-        x_res = self.resource_conv(
-            x, edge_index, edge_attr=self._get_edge_features(edge_attr, edge_types, 2)
-        )
-        x_traffic = self.traffic_conv(
-            x, edge_index, edge_attr=self._get_edge_features(edge_attr, edge_types, 3)
-        )
-        
-        # Apply learnable attention weights
-        weights = F.softmax(self.attention_weights, dim=0)
-        x_combined = torch.cat([
-            x_perf * weights[0],
-            x_error * weights[1],
-            x_res * weights[2],
-            x_traffic * weights[3]
-        ], dim=-1)
-        
-        # Apply layer norm and dropout
-        x_combined = self.ln(x_combined)
-        x_combined = self.dropout_layer(x_combined)
-        
-        # Project to output dimension
-        out = self.proj(x_combined)
-        
-        if return_attention_weights:
-            # Return attention weights for interpretability
-            return out, {
-                'performance': x_perf.reshape(-1, self.num_heads, self.hidden_channels),
-                'error': x_error.reshape(-1, self.num_heads, self.hidden_channels),
-                'resource': x_res.reshape(-1, self.num_heads, self.hidden_channels),
-                'traffic': x_traffic.reshape(-1, self.num_heads, self.hidden_channels),
-                'weights': weights.detach()
-            }
-        return out
-    
-    def _get_edge_features(
-        self,
-        edge_attr: Optional[torch.Tensor],
-        edge_types: Optional[torch.Tensor],
-        target_type: int
-    ) -> Optional[torch.Tensor]:
-        """
-        Get edge features for a specific edge type.
-        
-        Args:
-            edge_attr: Original edge features [E, edge_dim]
-            edge_types: Edge types [E]
-            target_type: Target edge type (0-3)
-            
-        Returns:
-            Edge features for the target type
-        """
-        if edge_attr is None:
-            return None
-            
-        if edge_types is None:
-            return edge_attr
-            
-        # Create a mask for the target edge type
-        mask = (edge_types == target_type).float().unsqueeze(-1)
-        
-        # Apply type-specific embedding
-        type_emb = self.edge_type_emb(
-            torch.tensor([target_type], device=edge_attr.device)
-        ).expand(edge_attr.size(0), -1)
-        
-        # Combine original features with type embedding
-        return edge_attr + mask * type_emb
-    
-    def explain(self, node_idx: int, edge_index: torch.Tensor) -> Dict[str, torch.Tensor]:
-        """
-        Generate explanations for a node's predictions.
-        
-        Args:
-            node_idx: Node index to explain
-            edge_index: Graph connectivity [2, E]
-            
-        Returns:
-            Dictionary with attention weights and importance scores
-        """
-        # Get attention weights for all heads
-        _, attention = self.forward(
-            x=torch.zeros(edge_index.max() + 1, self.in_channels).to(next(self.parameters()).device),
-            edge_index=edge_index,
-            return_attention_weights=True
-        )
-        
-        # Calculate importance scores
-        importance = {
-            'performance': attention['performance'][node_idx].mean(dim=0),
-            'error': attention['error'][node_idx].mean(dim=0),
-            'resource': attention['resource'][node_idx].mean(dim=0),
-            'traffic': attention['traffic'][node_idx].mean(dim=0)
-        }
-        
-        return {
-            'attention': attention,
-            'importance': importance,
-            'head_weights': self.attention_weights.detach()
-        }
+
+
+# Export all models
+__all__ = [
+    'SpecializedGATv2',
+    'TemporalLSTM',
+    'GraphTemporalFusion',
+]

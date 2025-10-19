@@ -57,7 +57,8 @@ analyzer = DependencyGraphAnalyzer(
     num_nodes=analyzer_config.num_nodes,
     input_dim=analyzer_config.input_dim,
     hidden_dim=analyzer_config.hidden_dim,
-    window_size=analyzer_config.window_size
+    window_size=analyzer_config.window_size,
+    use_specialized_gat=analyzer_config.use_specialized_gat
 )
 impact_analyzer = ImpactAnalyzer()
 

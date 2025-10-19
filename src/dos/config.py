@@ -95,6 +95,7 @@ class MLModelsConfig(BaseModel):
         input_dim: int = Field(default=10, ge=1, description="Dimension of input features per node")
         hidden_dim: int = Field(default=128, ge=1, description="Hidden dimension for neural networks")
         window_size: int = Field(default=60, ge=1, description="Time window size for metrics buffer")
+        use_specialized_gat: bool = Field(default=False, description="Use specialized GAT with multi-type attention heads")
     
     anomaly_detection: ModelConfig = ModelConfig(model_path="models/anomaly_detection.pt")
     root_cause_analysis: RCAModelConfig = RCAModelConfig(model_path="models/root_cause.pt")
