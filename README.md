@@ -227,80 +227,95 @@ graph TD
     A[Main Application] -->|1. Initialize| B[Service Registry]
     A -->|2. Configure| C[Metric Generators]
     A -->|3. Setup| D[Incident Simulator]
-    B -->|4. Register| E[Service Dependencies]
+    A -->|4. Initialize| F[Version Manager]
+    A -->|5. Setup| G[Cloud Generator]
+    B -->|6. Register| E[Service Dependencies]
     
     subgraph Services
     B
     E
     end
     
-    subgraph Configuration
+    subgraph Simulators
     C
     D
+    F
+    G
     end
 ```
 **Component Interactions**:
 1. Main app loads service configurations
-2. Creates ServiceGenerator instances for each service
-3. Sets up IncidentSimulator with incident types
-4. Builds dependency graph between services
-5. Initializes metric baselines and thresholds
+2. Creates ServiceGenerator instances for each service (11 services)
+3. Sets up IncidentSimulator with 7 incident types
+4. Initializes VersionManager and registers all services at v1.0.0
+5. Sets up CloudEventGenerator with 4 regions
+6. Builds dependency graph between services
+7. Initializes GNN model and optimizer
+8. Sets up metric baselines and thresholds
 
-### 2. Metric Generation Loop
-```mermaid
-gantt
-    title Metric Collection Cycle (1 Second)
-    dateFormat  SS.000
-    axisFormat %S.%L
-    
-    section Parallel Collection
-    Service 1  :a1, 0.000, 0.2s
-    Service 2  :a2, 0.000, 0.2s
-    Service 3  :a3, 0.000, 0.2s
-    
-    section Aggregation
-    Process Metrics :b1, after a1, 0.1s
-    Apply Patterns  :b2, after b1, 0.1s
-    
-    section Output
-    Publish :c1, after b2, 0.1s
-```
-**Data Flow**:
-1. Each service generates its metrics in parallel
-2. Applies daily/seasonal patterns
-3. Adds random noise for realism
-4. Aggregates metrics with timestamps
+### 2. Simulation Cycle (Every 2 Seconds)
 
-### 3. Incident Injection
 ```mermaid
-stateDiagram-v2
-    [*] --> Idle
-    Idle --> IncidentTriggered: Random(10%) chance
-    
-    state IncidentTriggered {
-        [*] --> SelectType
-        SelectType --> SelectTarget
-        SelectTarget --> ApplyEffects
-        ApplyEffects --> [*]
-    }
-    
-    IncidentTriggered --> Idle: After duration
-    
-    note right of IncidentTriggered
-        Types:
-        - CPU Spike
-        - Memory Leak
-        - Network Latency
-        - Error Rate
-        - Cascading Failure
-    end note
+flowchart TD
+    A[Start Cycle] --> B[Update Dependency Health]
+    B --> C[Generate Metrics for All Services]
+    C --> D[Apply Active Incident Effects]
+    D --> E[Update Dependency Graph]
+    E --> F[Train GNN Model]
+    F --> G[Detect Anomalies]
+    G --> H[Handle System Events]
+    H --> I[Update Display]
+    I --> J{New Incident?}
+    J -->|10% chance| K[Trigger Incident]
+    J -->|90% chance| L[Continue]
+    K --> L
+    L --> M[Sleep 2s]
+    M --> A
 ```
-**Decision Process**:
-1. Random roll for incident (10% chance)
-2. Select incident type based on weights
-3. Choose target service(s)
-4. Calculate duration and severity
-5. Apply initial effects
+
+**Cycle Steps**:
+1. **Update Dependency Health**: Propagate health status through dependency graph
+2. **Generate Metrics**: Each of 11 services generates CPU, memory, latency, error rate
+3. **Apply Incidents**: If active incident, modify affected service metrics
+4. **Update Graph**: Feed metrics into dependency graph for GNN
+5. **Train Model**: Run one training iteration on GNN with temporal data
+6. **Detect Anomalies**: Use trained model to identify anomalies
+7. **System Events**: Randomly trigger (based on probabilities):
+   - Config changes (5%)
+   - Feature flags (3%)
+   - Secrets rotation (1%)
+   - Rolling updates (2%)
+   - Region outages (0.5%)
+   - Cloud events (2%)
+8. **Update Display**: Render current state to console
+9. **Incident Check**: 10% chance to trigger new incident if none active
+10. **Sleep**: Wait 2 seconds before next cycle
+
+### 3. Incident Types & Triggering
+
+**7 Incident Types Available**:
+
+| Incident Type | Effect | Duration | Severity |
+|--------------|--------|----------|----------|
+| **CPU Spike** | CPU → 85-95% | 60-180s | High |
+| **Memory Leak** | Memory gradual ↑ | 120-300s | High |
+| **Network Latency** | Latency → 500-2000ms | 60-180s | Medium |
+| **Error Rate Increase** | Errors → 15-30% | 60-120s | High |
+| **Cascading Failure** | Multi-service impact | 120-300s | Critical |
+| **Deployment Issue** | ImagePullBackOff/CrashLoop | 60-180s | Medium |
+| **Config Mismatch** | Env vars/secrets out of sync | 60-120s | Medium |
+
+**Triggering Logic**:
+```python
+if random.random() < 0.1 and not current_incident:
+    incident_type = random.choice([
+        'cpu_spike', 'memory_leak', 'network_latency',
+        'error_rate_increase', 'cascading_failure',
+        'deployment_issue', 'config_mismatch'
+    ])
+    target_service = random.choice(services)
+    duration = random.randint(60, 180)
+```
 
 ### 4. Impact Propagation
 ```mermaid
@@ -400,76 +415,80 @@ timeline
 5. Post-mortem analysis
 6. Return to normal operations
 
-### 2. Metric Generation Loop
-```python
-async def generate_metrics(self):
-    while True:
-        timestamp = datetime.utcnow()
-        metrics = {}
-        for service in self.services:
-            metrics[service] = self.service_generators[service].generate_metrics(timestamp)
-        await self.process_metrics(metrics)
-        await asyncio.sleep(1)  # 1-second resolution
-```
-- **1-second Intervals**: Updates metrics every second
-- **Parallel Collection**: Gathers metrics from all services simultaneously
-- **Time Synchronization**: Ensures consistent timestamps across services
+### 7. System Events
 
-### 3. Incident Injection
-```python
-def trigger_incident(self):
-    if random.random() < self.incident_probability:
-        incident = self.incident_simulator.trigger_incident(self.services)
-        self.current_incident = incident
-        logger.warning(f"🚨 {incident['description']} (Duration: {incident['duration_seconds']}s)")
-```
-- **Random Triggering**: 10% chance per cycle to start an incident
-- **Incident Selection**: Randomly selects from available incident types
-- **Service Targeting**: Chooses a random service to be affected
+**Event Types & Probabilities**:
 
-### 4. Impact Propagation
 ```python
-def apply_incident_effects(self, metrics):
-    if not self.current_incident:
-        return metrics
+# Per cycle (every 2 seconds)
+config_change_probability = 0.05      # 5% - Database pools, timeouts, etc.
+feature_flag_probability = 0.03       # 3% - Feature toggles
+secret_rotation_probability = 0.01    # 1% - Password/key rotation
+rolling_update_probability = 0.02     # 2% - Version deployments
+region_outage_probability = 0.005     # 0.5% - AWS/Azure region failures
+cloud_event_probability = 0.02        # 2% - Instance terminations, etc.
+```
+
+**Examples**:
+- **Config Change**: `payment-service: timeout_settings changed from 30 to 45`
+- **Feature Flag**: `api-gateway: feature_new_checkout enabled`
+- **Secret Rotation**: `database: api_key rotated (completed)`
+- **Rolling Update**: `order-service 1.0.0 → 1.1.0 (rolling strategy)`
+- **Region Outage**: `Partial outage in us-west-1 (AZ: us-west-1b)`
+- **Cloud Event**: `instance_termination in eu-west-1 (warning)`
+
+### 8. Code Example - Complete Cycle
+
+```python
+async def _simulation_cycle(self):
+    """Run one cycle of the simulation."""
+    timestamp = datetime.utcnow()
+    all_metrics = {}
+    
+    # 1. Update dependency health
+    await self._update_dependency_health()
+    
+    # 2. Generate metrics for all services
+    for service_name in self.services:
+        generator = self.service_generators[service_name]
+        metrics = generator.generate_metrics(timestamp)
         
-    affected_service = self.current_incident["service"]
-    if affected_service in metrics:
-        metrics[affected_service] = self.incident_simulator.update_metrics(
-            metrics[affected_service]
-        )
-    return metrics
+        # 3. Apply incident effects if active
+        if self.incident_simulator.current_incident:
+            if service_name == self.incident_simulator.current_incident["service"]:
+                metrics = self.incident_simulator.update_metrics(metrics)
+        
+        all_metrics[service_name] = metrics
+        self.metrics_history[service_name].append(metrics)
+        self.dependency_graph.update_metrics(service_name, metrics)
+    
+    # 4. Train GNN model
+    await self._train_model()
+    
+    # 5. Detect anomalies
+    await self._detect_anomalies()
+    
+    # 6. Handle system events (config, secrets, rollouts, outages)
+    await self._handle_system_events()
+    
+    # 7. Update display
+    self._update_display(all_metrics, timestamp)
+    
+    # 8. Check for new incidents
+    if random.random() < self.incident_probability and not self.incident_simulator.current_incident:
+        incident = self.incident_simulator.trigger_incident(self.services)
+        self._print_incident_alert(incident)
+    
+    # 9. Sleep 2 seconds
+    await asyncio.sleep(2)
 ```
-- **Direct Impact**: Applies primary effects to target service
-- **Dependent Services**: May affect related services based on dependency graph
-- **Metric Distortion**: Modifies metrics to reflect the incident
 
-### 5. Monitoring & Alerting
-```python
-def check_thresholds(self, metrics):
-    alerts = []
-    for service, metric in metrics.items():
-        if metric["cpu_usage"] > 0.8:
-            alerts.append(f"High CPU in {service}: {metric['cpu_usage']:.0%}")
-        if metric["error_rate"] > 0.1:
-            alerts.append(f"High error rate in {service}: {metric['error_rate']:.1%}")
-    return alerts
-```
-- **Threshold Checking**: Compares metrics against defined limits
-- **Alert Generation**: Creates alerts for abnormal conditions
-- **Severity Classification**: Categorizes issues by impact level
-
-### 6. Recovery & Cleanup
-```python
-def check_incident_resolution(self):
-    if (self.current_incident and 
-        datetime.utcnow() >= self.current_incident["end_time"]):
-        logger.info(f"✅ INCIDENT RESOLVED: {self.current_incident['description']}")
-        self.current_incident = None
-```
-- **Time-based Resolution**: Automatically ends incidents after duration
-- **Resource Cleanup**: Releases any allocated resources
-- **Post-mortem**: Logs incident details for analysis
+**Key Points**:
+- Runs every 2 seconds
+- Processes 11 services per cycle
+- Trains ML model on each cycle
+- Multiple event types can trigger simultaneously
+- Dependency-aware health propagation
 
 ## 📊 Simulation Architecture
 
