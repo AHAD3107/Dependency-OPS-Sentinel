@@ -230,6 +230,8 @@ class ConfigChangeGenerator:
         self.config_versions = {}
         self.feature_flags = {}
         self.change_history = []
+        self.secrets = {}  # Track secrets and their rotation
+        self.secret_rotation_schedule = {}  # When secrets should rotate
         
     def generate_config_change(self, service: str) -> Dict:
         """Generate a random configuration change."""
@@ -264,31 +266,124 @@ class ConfigChangeGenerator:
             "enabled": not current,
             "timestamp": datetime.utcnow().isoformat()
         }
+    
+    def rotate_secret(self, service: str) -> Dict:
+        """Simulate secret rotation for a service."""
+        secret_types = ["database_password", "api_key", "jwt_secret", "encryption_key", "oauth_client_secret"]
+        secret_type = random.choice(secret_types)
+        
+        old_secret = self.secrets.get((service, secret_type), "secret_v1")
+        new_secret = f"secret_v{random.randint(2, 100)}"
+        
+        self.secrets[(service, secret_type)] = new_secret
+        self.secret_rotation_schedule[(service, secret_type)] = datetime.utcnow() + timedelta(days=90)
+        
+        return {
+            "type": "secret_rotation",
+            "service": service,
+            "secret_type": secret_type,
+            "old_version": old_secret,
+            "new_version": new_secret,
+            "rotation_time": datetime.utcnow().isoformat(),
+            "next_rotation": (datetime.utcnow() + timedelta(days=90)).isoformat(),
+            "status": "completed"
+        }
 
 class CloudEventGenerator:
-    """Generate cloud provider events."""
+    """Generate cloud provider events and simulate region outages."""
     
     def __init__(self):
         self.regions = ["us-west-1", "us-east-1", "eu-west-1", "ap-southeast-1"]
+        self.availability_zones = {
+            "us-west-1": ["us-west-1a", "us-west-1b", "us-west-1c"],
+            "us-east-1": ["us-east-1a", "us-east-1b", "us-east-1c"],
+            "eu-west-1": ["eu-west-1a", "eu-west-1b", "eu-west-1c"],
+            "ap-southeast-1": ["ap-southeast-1a", "ap-southeast-1b", "ap-southeast-1c"]
+        }
         self.event_types = [
             "instance_termination",
             "scheduled_maintenance",
             "network_connectivity",
             "capacity_change",
-            "credential_rotation"
+            "credential_rotation",
+            "region_outage",
+            "az_outage"
         ]
+        self.region_health = {region: 1.0 for region in self.regions}
+        self.az_health = {}
+        for region, azs in self.availability_zones.items():
+            for az in azs:
+                self.az_health[az] = 1.0
+        self.active_outages = []
         
     def generate_cloud_event(self) -> Dict:
         """Generate a random cloud provider event."""
         event_type = random.choice(self.event_types)
+        region = random.choice(self.regions)
         return {
             "type": "cloud_event",
             "event_type": event_type,
-            "region": random.choice(self.regions),
+            "region": region,
             "severity": random.choice(["info", "warning", "critical"]),
             "timestamp": datetime.utcnow().isoformat(),
-            "description": f"Cloud event: {event_type} in {random.choice(self.regions)}"
+            "description": f"Cloud event: {event_type} in {region}"
         }
+    
+    def simulate_region_outage(self, region: str, duration: int, partial: bool = False) -> Dict:
+        """Simulate a region outage affecting services."""
+        outage_id = str(uuid.uuid4())
+        affected_azs = []
+        
+        if partial:
+            num_azs = random.randint(1, 2)
+            affected_azs = random.sample(self.availability_zones[region], num_azs)
+            for az in affected_azs:
+                self.az_health[az] = 0.0
+            self.region_health[region] = 1.0 - (len(affected_azs) / len(self.availability_zones[region]))
+        else:
+            affected_azs = self.availability_zones[region]
+            self.region_health[region] = 0.0
+            for az in affected_azs:
+                self.az_health[az] = 0.0
+        
+        outage = {
+            "type": "region_outage",
+            "outage_id": outage_id,
+            "region": region,
+            "affected_azs": affected_azs,
+            "partial": partial,
+            "severity": "warning" if partial else "critical",
+            "start_time": datetime.utcnow().isoformat(),
+            "duration_seconds": duration,
+            "end_time": (datetime.utcnow() + timedelta(seconds=duration)).isoformat(),
+            "impact": f"{'Partial' if partial else 'Full'} outage in {region}"
+        }
+        
+        self.active_outages.append(outage)
+        logger.info(f"🌩️  REGION OUTAGE: {outage['impact']} - Duration: {duration}s")
+        return outage
+    
+    def recover_outage(self, outage: Dict):
+        """Recover from a region outage."""
+        region = outage["region"]
+        affected_azs = outage["affected_azs"]
+        
+        if outage["partial"]:
+            for az in affected_azs:
+                self.az_health[az] = 1.0
+            self.region_health[region] = 1.0
+        else:
+            self.region_health[region] = 1.0
+            for az in affected_azs:
+                self.az_health[az] = 1.0
+        
+        if outage in self.active_outages:
+            self.active_outages.remove(outage)
+        logger.info(f"✅ Region outage recovered: {region}")
+    
+    def get_region_health(self, region: str) -> float:
+        """Get current health of a region (0.0 = down, 1.0 = healthy)."""
+        return self.region_health.get(region, 1.0)
 
 
 class NetworkPartitionSimulator:
@@ -576,6 +671,154 @@ class IncidentSimulator:
             "start_time": datetime.utcnow().isoformat(),
             "duration_seconds": duration
         }
+
+
+class VersionManager:
+    """Manage service versions and compatibility."""
+    
+    def __init__(self):
+        self.service_versions = {}  # Current version of each service
+        self.version_history = defaultdict(list)  # History of versions
+        self.compatibility_matrix = {}  # Which versions are compatible
+        
+    def register_service(self, service: str, initial_version: str = "1.0.0"):
+        """Register a service with an initial version."""
+        self.service_versions[service] = initial_version
+        self.version_history[service].append({
+            "version": initial_version,
+            "deployed_at": datetime.utcnow().isoformat(),
+            "status": "active"
+        })
+        
+    def update_version(self, service: str, new_version: str) -> Dict:
+        """Update a service to a new version."""
+        old_version = self.service_versions.get(service, "unknown")
+        self.service_versions[service] = new_version
+        
+        version_info = {
+            "service": service,
+            "old_version": old_version,
+            "new_version": new_version,
+            "deployed_at": datetime.utcnow().isoformat(),
+            "status": "active"
+        }
+        
+        self.version_history[service].append(version_info)
+        logger.info(f"📦 Version update: {service} {old_version} → {new_version}")
+        return version_info
+    
+    def check_compatibility(self, service1: str, service2: str) -> bool:
+        """Check if two service versions are compatible."""
+        v1 = self.service_versions.get(service1)
+        v2 = self.service_versions.get(service2)
+        
+        if not v1 or not v2:
+            return True  # Assume compatible if version unknown
+        
+        # Simple compatibility check: major versions must match
+        major1 = int(v1.split('.')[0])
+        major2 = int(v2.split('.')[0])
+        
+        return major1 == major2
+    
+    def get_version(self, service: str) -> str:
+        """Get current version of a service."""
+        return self.service_versions.get(service, "unknown")
+
+
+class RollingUpdateSimulator:
+    """Simulate rolling updates and deployment strategies."""
+    
+    def __init__(self, version_manager: VersionManager):
+        self.version_manager = version_manager
+        self.active_rollouts = []
+        
+    def start_rolling_update(
+        self,
+        service: str,
+        new_version: str,
+        strategy: str = "rolling",
+        batch_size: int = 1,
+        total_instances: int = 3
+    ) -> Dict:
+        """Start a rolling update for a service.
+        
+        Args:
+            service: Service name
+            new_version: New version to deploy
+            strategy: Deployment strategy (rolling, canary, blue_green)
+            batch_size: Number of instances to update at once
+            total_instances: Total number of service instances
+            
+        Returns:
+            Dict describing the rollout
+        """
+        old_version = self.version_manager.get_version(service)
+        
+        rollout = {
+            "rollout_id": str(uuid.uuid4()),
+            "service": service,
+            "old_version": old_version,
+            "new_version": new_version,
+            "strategy": strategy,
+            "batch_size": batch_size,
+            "total_instances": total_instances,
+            "start_time": datetime.utcnow().isoformat(),
+            "status": "in_progress",
+            "current_batch": 0,
+            "instances_updated": 0,
+            "instances_healthy": 0
+        }
+        
+        self.active_rollouts.append(rollout)
+        logger.info(f"🔄 Starting {strategy} update: {service} {old_version} → {new_version}")
+        
+        return rollout
+    
+    def progress_rollout(self, rollout: Dict) -> Dict:
+        """Progress a rollout to the next batch."""
+        if rollout["status"] != "in_progress":
+            return rollout
+        
+        # Update next batch
+        remaining = rollout["total_instances"] - rollout["instances_updated"]
+        batch_size = min(rollout["batch_size"], remaining)
+        
+        # Simulate health checks (90% success rate)
+        healthy = sum(1 for _ in range(batch_size) if random.random() > 0.1)
+        
+        rollout["instances_updated"] += batch_size
+        rollout["instances_healthy"] += healthy
+        rollout["current_batch"] += 1
+        
+        # Check if rollout is complete
+        if rollout["instances_updated"] >= rollout["total_instances"]:
+            success_rate = rollout["instances_healthy"] / rollout["total_instances"]
+            
+            if success_rate >= 0.8:  # 80% threshold
+                rollout["status"] = "completed"
+                self.version_manager.update_version(rollout["service"], rollout["new_version"])
+                logger.info(f"✅ Rollout completed: {rollout['service']} → {rollout['new_version']}")
+            else:
+                rollout["status"] = "failed"
+                logger.error(f"❌ Rollout failed: {rollout['service']} (only {success_rate:.0%} healthy)")
+        
+        return rollout
+    
+    def rollback(self, rollout: Dict) -> Dict:
+        """Rollback a deployment to the previous version."""
+        rollout["status"] = "rolled_back"
+        logger.warning(f"⏪ Rolling back: {rollout['service']} {rollout['new_version']} → {rollout['old_version']}")
+        
+        return {
+            "type": "rollback",
+            "service": rollout["service"],
+            "from_version": rollout["new_version"],
+            "to_version": rollout["old_version"],
+            "timestamp": datetime.utcnow().isoformat(),
+            "reason": "Health check failures"
+        }
+
 
 class LoadTestScenario:
     """Simulates load testing scenarios for e-commerce workflows."""
@@ -1010,11 +1253,24 @@ class DOSSimulation:
         self.config_change_probability = 0.05
         self.feature_flag_probability = 0.03
         self.cloud_event_probability = 0.02
+        self.secret_rotation_probability = 0.01
+        self.rolling_update_probability = 0.02
+        self.region_outage_probability = 0.005
         self.current_incident = None
         self.last_config_change = {}
         self.active_feature_flags = {}
         self.cloud_events = []
         self.metrics_history = {service: [] for service in self.services}
+        
+        # Initialize new simulators
+        self.config_generator = ConfigChangeGenerator()
+        self.cloud_generator = CloudEventGenerator()
+        self.version_manager = VersionManager()
+        self.rolling_update_simulator = RollingUpdateSimulator(self.version_manager)
+        
+        # Register all services with initial versions
+        for service in self.services:
+            self.version_manager.register_service(service, "1.0.0")
         
         # Initialize GNN components
         self.dependency_graph = DependencyGraph()
@@ -1243,11 +1499,11 @@ class DOSSimulation:
         print(f"{service} | {cpu} | {mem} | {latency} | {error_rate} | {pods}  | {status}    | {deps}")
 
     async def _handle_system_events(self):
-        """Handle config changes, feature flags, and cloud events."""
+        """Handle config changes, feature flags, cloud events, secrets rotation, rolling updates, and region outages."""
         # Simulate config changes
         if random.random() < self.config_change_probability:
             service = random.choice(self.services)
-            change = self.incident_simulator.config_generator.generate_config_change(service)
+            change = self.config_generator.generate_config_change(service)
             self.last_config_change[service] = change
             self._print_event("config", 
                            f"{service}: {change['config_key']} changed from {change['old_value']} to {change['new_value']}", 
@@ -1256,16 +1512,57 @@ class DOSSimulation:
         # Simulate feature flag changes
         if random.random() < self.feature_flag_probability:
             service = random.choice(self.services)
-            flag_change = self.incident_simulator.config_generator.toggle_feature_flag(service)
+            flag_change = self.config_generator.toggle_feature_flag(service)
             self.active_feature_flags[(service, flag_change['flag'])] = flag_change['enabled']
             status = "enabled" if flag_change['enabled'] else "disabled"
             self._print_event("feature", 
                            f"{service}: {flag_change['flag']} {status}", 
                            "blue")
         
+        # Simulate secrets rotation
+        if random.random() < self.secret_rotation_probability:
+            service = random.choice(self.services)
+            rotation = self.config_generator.rotate_secret(service)
+            self._print_event("secret", 
+                           f"{service}: {rotation['secret_type']} rotated ({rotation['status']})", 
+                           "green")
+        
+        # Simulate rolling updates
+        if random.random() < self.rolling_update_probability:
+            service = random.choice(self.services)
+            current_version = self.version_manager.get_version(service)
+            # Generate new version (increment minor version)
+            parts = current_version.split('.')
+            new_version = f"{parts[0]}.{int(parts[1]) + 1}.{parts[2]}"
+            
+            rollout = self.rolling_update_simulator.start_rolling_update(
+                service, new_version, 
+                strategy=random.choice(["rolling", "canary", "blue_green"]),
+                batch_size=1,
+                total_instances=3
+            )
+            # Progress the rollout immediately for simulation
+            for _ in range(3):  # Complete in 3 batches
+                self.rolling_update_simulator.progress_rollout(rollout)
+        
+        # Simulate region outages
+        if random.random() < self.region_outage_probability:
+            region = random.choice(self.cloud_generator.regions)
+            partial = random.random() > 0.5  # 50% chance of partial outage
+            duration = random.randint(30, 120)  # 30-120 seconds
+            
+            outage = self.cloud_generator.simulate_region_outage(region, duration, partial)
+            
+            # Schedule recovery
+            async def recover_later():
+                await asyncio.sleep(duration)
+                self.cloud_generator.recover_outage(outage)
+            
+            asyncio.create_task(recover_later())
+        
         # Simulate cloud events
         if random.random() < self.cloud_event_probability:
-            cloud_event = self.incident_simulator.cloud_generator.generate_cloud_event()
+            cloud_event = self.cloud_generator.generate_cloud_event()
             self.cloud_events.append(cloud_event)
             self._print_event("cloud", 
                            f"{cloud_event['event_type']} in {cloud_event['region']} ({cloud_event['severity']})", 

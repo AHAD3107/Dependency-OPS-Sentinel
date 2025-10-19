@@ -189,8 +189,11 @@ DOS includes a comprehensive simulation environment that mimics production micro
 
 #### 3. Configuration & Infrastructure Events
 - **Config Changes**: Database pools, timeouts, feature flags
+- **Secrets Rotation**: Automatic rotation of passwords, API keys, JWT secrets, encryption keys
 - **Cloud Events**: Instance terminations, maintenance windows, scaling events
-- **Deployment Events**: Version updates, rollout tracking
+- **Region Outages**: Full and partial region failures with AZ-level granularity
+- **Rolling Updates**: Canary, blue-green, and rolling deployment strategies
+- **Version Management**: Service version tracking and compatibility checking
 
 #### 4. Running the Simulation
 ```bash
