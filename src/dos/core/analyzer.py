@@ -522,3 +522,155 @@ class DependencyGraphAnalyzer(nn.Module):
         self.metrics_buffer.clear()
         self.anomaly_scores.clear()
         self.thresholder.reset()
+
+
+class ImpactAnalyzer:
+    """
+    Analyzes the impact of anomalies and provides severity scoring and recommendations.
+    """
+    
+    def __init__(self):
+        """Initialize the impact analyzer with severity thresholds."""
+        self.severity_thresholds = {
+            'critical': 0.9,
+            'high': 0.7,
+            'medium': 0.5,
+            'low': 0.0
+        }
+        
+    def analyze_impact(
+        self,
+        anomaly_scores: np.ndarray,
+        root_cause_probs: np.ndarray,
+        metadata: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """
+        Analyze the impact of detected anomalies.
+        
+        Args:
+            anomaly_scores: Array of anomaly scores for each component
+            root_cause_probs: Array of root cause probabilities
+            metadata: Optional metadata about the components and context
+            
+        Returns:
+            Dictionary containing:
+                - severity: Overall severity level (critical/high/medium/low)
+                - anomaly_score: Maximum anomaly score
+                - root_cause_confidence: Maximum root cause probability
+                - recommendations: List of recommended actions
+                - affected_components: List of affected component names
+        """
+        metadata = metadata or {}
+        
+        # Get maximum scores
+        max_anomaly_score = float(np.max(anomaly_scores))
+        max_root_cause_prob = float(np.max(root_cause_probs))
+        
+        # Determine severity based on thresholds
+        severity = self._determine_severity(max_anomaly_score)
+        
+        # Generate recommendations based on severity and metadata
+        recommendations = self._generate_recommendations(
+            severity=severity,
+            anomaly_score=max_anomaly_score,
+            root_cause_prob=max_root_cause_prob,
+            metadata=metadata
+        )
+        
+        # Identify affected components
+        affected_components = []
+        if 'component' in metadata:
+            affected_components.append(metadata['component'])
+        
+        return {
+            'severity': severity,
+            'anomaly_score': max_anomaly_score,
+            'root_cause_confidence': max_root_cause_prob,
+            'recommendations': recommendations,
+            'affected_components': affected_components,
+            'timestamp': metadata.get('timestamp', datetime.now().isoformat())
+        }
+    
+    def _determine_severity(self, anomaly_score: float) -> str:
+        """
+        Determine severity level based on anomaly score.
+        
+        Args:
+            anomaly_score: Anomaly score (0.0 to 1.0)
+            
+        Returns:
+            Severity level string
+        """
+        if anomaly_score >= self.severity_thresholds['critical']:
+            return 'critical'
+        elif anomaly_score >= self.severity_thresholds['high']:
+            return 'high'
+        elif anomaly_score >= self.severity_thresholds['medium']:
+            return 'medium'
+        else:
+            return 'low'
+    
+    def _generate_recommendations(
+        self,
+        severity: str,
+        anomaly_score: float,
+        root_cause_prob: float,
+        metadata: Dict[str, Any]
+    ) -> List[str]:
+        """
+        Generate actionable recommendations based on severity and context.
+        
+        Args:
+            severity: Severity level
+            anomaly_score: Anomaly score
+            root_cause_prob: Root cause probability
+            metadata: Additional context
+            
+        Returns:
+            List of recommendation strings
+        """
+        recommendations = []
+        
+        # No recommendations for low severity
+        if severity == 'low':
+            return recommendations
+        
+        # Critical severity recommendations
+        if severity == 'critical':
+            recommendations.append("URGENT: Immediate investigation required")
+            
+            if metadata.get('can_rollback', False):
+                recommendations.append("Consider rollback of recent changes")
+            
+            if metadata.get('has_redundancy', False):
+                recommendations.append("Failover to redundant systems if available")
+            else:
+                recommendations.append("Scale up resources to handle increased load")
+            
+            recommendations.append("Notify on-call team immediately")
+            recommendations.append("Prepare incident response plan")
+        
+        # High severity recommendations
+        elif severity == 'high':
+            recommendations.append("Investigation required within 15 minutes")
+            
+            if root_cause_prob > 0.8:
+                recommendations.append("High confidence root cause identified - focus remediation efforts")
+            
+            if metadata.get('can_rollback', False):
+                recommendations.append("Prepare rollback plan as contingency")
+            
+            recommendations.append("Monitor dependent services for cascading effects")
+            recommendations.append("Increase logging verbosity for affected components")
+        
+        # Medium severity recommendations
+        elif severity == 'medium':
+            recommendations.append("Monitor situation closely")
+            recommendations.append("Review recent changes and deployments")
+            
+            if anomaly_score > 0.6:
+                recommendations.append("Consider scaling resources preemptively")
+            
+            recommendations.append("Check for correlated anomalies in dependent services")
+        
+        return recommendations

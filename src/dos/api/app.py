@@ -4,50 +4,84 @@ from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
 import uvicorn
 import logging
-import os
 from datetime import datetime
 
 from dos.core.analyzer import DependencyGraphAnalyzer, ImpactAnalyzer, TemporalAnalyzer
 from dos.ingestion.data_ingestor import DataIngestionManager
+from dos.config import get_config, Config
+
+# Load configuration
+try:
+    config = get_config()
+except Exception as e:
+    print(f"Error loading configuration: {e}")
+    print("Using default configuration")
+    from dos.config import Config
+    config = Config()
 
 # Configure logging
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=getattr(logging, config.app.log_level),
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
 logger = logging.getLogger(__name__)
 
+logger.info(f"Starting DOS API in {config.app.environment} mode")
+logger.info(f"Configuration loaded from: {config}")
+
 app = FastAPI(
-    title="Dependency Ops Sentinel (DOS) API",
-    description="API for Dependency Ops Sentinel - An intelligent dependency monitoring and incident response system.",
-    version="0.1.0"
+    title=config.openapi.title,
+    description=config.openapi.description,
+    version=config.openapi.version,
+    debug=config.app.debug
 )
 
 # Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["*"],  # TODO: Configure from config in production
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 # Initialize core components
-analyzer = DependencyGraphAnalyzer(input_dim=10)  # Example input dimension
+# Get analyzer configuration from config
+analyzer_config = config.ml_models.analyzer
+
+logger.info(f"Initializing analyzers with num_nodes={analyzer_config.num_nodes}, input_dim={analyzer_config.input_dim}")
+
+analyzer = DependencyGraphAnalyzer(
+    num_nodes=analyzer_config.num_nodes,
+    input_dim=analyzer_config.input_dim,
+    hidden_dim=analyzer_config.hidden_dim,
+    window_size=analyzer_config.window_size
+)
 impact_analyzer = ImpactAnalyzer()
-temporal_analyzer = TemporalAnalyzer(input_dim=5)  # Example input dimension
+
+# Note: DependencyGraphAnalyzer already contains a TemporalAnalyzer internally
+# This standalone instance is for direct temporal analysis if needed
+temporal_analyzer = TemporalAnalyzer(
+    input_dim=analyzer_config.input_dim,
+    hidden_dim=analyzer_config.hidden_dim // 2  # Use half the hidden dim for standalone analyzer
+)
 
 # Initialize data ingestion manager
-config = {
+ingestion_config = {
     'kubernetes': {
-        'enabled': True,
-        'namespace': os.getenv('K8S_NAMESPACE', 'default')
+        'enabled': config.kubernetes.enabled,
+        'namespace': config.kubernetes.namespaces[0] if config.kubernetes.namespaces else 'default',
+        'in_cluster': config.kubernetes.in_cluster,
+        'config_file': config.kubernetes.config_file
     },
     'cloud_metrics': {
-        'enabled': True,
-        'provider': os.getenv('CLOUD_PROVIDER', 'aws'),
-        'regions': os.getenv('CLOUD_REGIONS', 'us-east-1').split(',')
+        'enabled': config.cloud_metrics.enabled,
+        'provider': config.cloud_metrics.provider,
+        'regions': config.cloud_metrics.regions
     }
 }
 
-data_manager = DataIngestionManager(config)
+data_manager = DataIngestionManager(ingestion_config)
 
 # Models
 class HealthCheckResponse(BaseModel):
@@ -126,7 +160,8 @@ async def collect_metrics():
 if __name__ == "__main__":
     uvicorn.run(
         "dos.api.app:app",
-        host=os.getenv("HOST", "0.0.0.0"),
-        port=int(os.getenv("PORT", 8000)),
-        reload=os.getenv("ENV", "development") == "development"
+        host=config.app.host,
+        port=config.app.port,
+        reload=config.app.debug,
+        workers=1 if config.app.debug else config.app.workers
     )

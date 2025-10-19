@@ -8,6 +8,10 @@ and respond to various types of incidents.
 import asyncio
 import random
 import time
+import logging
+import uuid
+import os
+import argparse
 from datetime import datetime, timedelta
 from typing import Dict, List, Any, Optional, Tuple, DefaultDict
 from collections import defaultdict
@@ -21,6 +25,13 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch_geometric.data import Data
 from torch_geometric.nn import GATv2Conv
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
 class DependencyGraph:
     """Manages service dependencies and metrics in a directed graph structure.
@@ -340,6 +351,17 @@ class NetworkPartitionSimulator:
         if src not in self.network_health or dst not in self.network_health[src]:
             return 1.0  # Default to healthy if no partition exists
         return self.network_health[src].get(dst, 1.0)
+    
+    def cleanup_expired_partitions(self):
+        """
+        Manual cleanup of expired partitions.
+        
+        Note: This class uses automatic cleanup via asyncio.get_event_loop().call_later(),
+        so this method is primarily for compatibility with test scenarios.
+        """
+        # Since we use automatic cleanup, this is a no-op
+        # Partitions are automatically removed by _heal_partition()
+        pass
 
 
 class IncidentSimulator:
@@ -457,16 +479,52 @@ class IncidentSimulator:
             "duration_seconds": duration
         }
     
-    def _simulate_cascading_failure(self, service: str, duration: int) -> Dict:
-        return {
-            "type": "cascading_failure",
-            "service": service,
-            "severity": "critical",
-            "description": f"Cascading failure starting from {service}",
-            "start_time": datetime.utcnow().isoformat(),
-            "duration_seconds": duration
+    def _get_dependent_services(self, service: str) -> List[str]:
+        """
+        Get list of services that depend on the given service.
+        
+        Args:
+            service: Name of the service
+            
+        Returns:
+            List of dependent service names
+        """
+        # Define service dependency graph
+        # In a real implementation, this would be loaded from configuration or discovered dynamically
+        dependencies = {
+            "database": ["user-service", "product-service", "order-service", "inventory-service"],
+            "cache": ["api-gateway", "user-service", "product-service"],
+            "payment-processor": ["payment-service"],
+            "user-service": ["order-service", "api-gateway"],
+            "product-service": ["order-service", "inventory-service", "api-gateway"],
+            "inventory-service": ["order-service"],
+            "order-service": ["api-gateway", "notification-service"],
+            "payment-service": ["order-service", "notification-service"],
+            "api-gateway": ["notification-service", "analytics-service"],
+            "notification-service": [],
+            "analytics-service": []
         }
-
+        
+        return dependencies.get(service, [])
+    
+    def _degrade_service(self, service: str, severity: float):
+        """
+        Degrade a service's performance.
+        
+        Args:
+            service: Name of the service to degrade
+            severity: Severity of degradation (0.0 to 1.0)
+        """
+        # In a real implementation, this would update the service's metrics
+        # For simulation purposes, we'll just log the degradation
+        logger.debug(f"Degrading service {service} with severity {severity:.2f}")
+        
+        # This could be extended to:
+        # - Update service health metrics
+        # - Trigger alerts
+        # - Update dependency graph
+        # - Simulate cascading effects
+    
     def _degrade_dependent_services(self, service: str, duration: int):
         """Simulate degradation of dependent services over time."""
         affected_services = self._get_dependent_services(service)
@@ -520,9 +578,13 @@ class IncidentSimulator:
         }
 
 class LoadTestScenario:
+    """Simulates load testing scenarios for e-commerce workflows."""
+    
     def __init__(self, base_url: str):
         self.base_url = base_url
-        self.session = aiohttp.ClientSession()
+        # Note: aiohttp would need to be installed for real HTTP requests
+        # For simulation purposes, we'll mock the responses
+        self.session = None  # aiohttp.ClientSession() when available
         
     async def simulate_user_workflow(self, user_id: str):
         """Simulate a realistic user workflow."""
@@ -531,68 +593,190 @@ class LoadTestScenario:
             products = await self._get_products()
             
             # 2. View product details
-            product_id = random.choice(products)['id']
-            await self._view_product(product_id)
-            
-            # 3. Add to cart
-            await self._add_to_cart(user_id, product_id)
-            
-            # 4. Checkout
-            await self._checkout(user_id)
+            if products:
+                product_id = random.choice(products)['id']
+                await self._view_product(product_id)
+                
+                # 3. Add to cart
+                await self._add_to_cart(user_id, product_id)
+                
+                # 4. Checkout
+                await self._checkout(user_id)
             
         except Exception as e:
             logger.error(f"Error in user workflow: {e}")
+    
+    async def _get_products(self) -> List[Dict]:
+        """Get list of products from the product service.
+        
+        Returns:
+            List of product dictionaries with id, name, and price
+        """
+        # Mock implementation - in production, this would make an HTTP request
+        # async with self.session.get(f"{self.base_url}/api/products") as response:
+        #     return await response.json()
+        
+        # Simulated product list
+        products = [
+            {"id": f"prod-{i}", "name": f"Product {i}", "price": random.uniform(10, 100)}
+            for i in range(1, 11)
+        ]
+        
+        # Simulate network latency
+        await asyncio.sleep(random.uniform(0.05, 0.15))
+        
+        logger.debug(f"Retrieved {len(products)} products")
+        return products
+    
+    async def _view_product(self, product_id: str):
+        """View details of a specific product.
+        
+        Args:
+            product_id: ID of the product to view
+        """
+        # Mock implementation - in production, this would make an HTTP request
+        # async with self.session.get(f"{self.base_url}/api/products/{product_id}") as response:
+        #     return await response.json()
+        
+        # Simulate network latency
+        await asyncio.sleep(random.uniform(0.03, 0.1))
+        
+        logger.debug(f"Viewed product {product_id}")
+    
+    async def _add_to_cart(self, user_id: str, product_id: str):
+        """Add a product to the user's cart.
+        
+        Args:
+            user_id: ID of the user
+            product_id: ID of the product to add
+        """
+        # Mock implementation - in production, this would make an HTTP POST request
+        # async with self.session.post(
+        #     f"{self.base_url}/api/cart",
+        #     json={"user_id": user_id, "product_id": product_id}
+        # ) as response:
+        #     return await response.json()
+        
+        # Simulate network latency
+        await asyncio.sleep(random.uniform(0.05, 0.2))
+        
+        logger.debug(f"Added product {product_id} to cart for user {user_id}")
+    
+    async def _checkout(self, user_id: str):
+        """Process checkout for the user's cart.
+        
+        Args:
+            user_id: ID of the user
+        """
+        # Mock implementation - in production, this would make an HTTP POST request
+        # async with self.session.post(
+        #     f"{self.base_url}/api/checkout",
+        #     json={"user_id": user_id}
+        # ) as response:
+        #     return await response.json()
+        
+        # Simulate network latency (checkout is typically slower)
+        await asyncio.sleep(random.uniform(0.2, 0.5))
+        
+        logger.debug(f"Completed checkout for user {user_id}")
+    
+    async def close(self):
+        """Close the HTTP session."""
+        if self.session:
+            await self.session.close()
 
 class ChaosExperiment:
-    def __init__(self, k8s_client):
+    """Simulates chaos engineering experiments in Kubernetes."""
+    
+    def __init__(self, k8s_client=None):
+        """Initialize chaos experiment runner.
+        
+        Args:
+            k8s_client: Kubernetes client (optional). If not provided, operations will be simulated.
+        """
         self.k8s_client = k8s_client
+        self.simulated_mode = k8s_client is None
         
     async def run_pod_failure(self, namespace: str, label_selector: str, count: int):
-        """Randomly terminate pods matching the label selector."""
-        pods = await self.k8s_client.list_namespaced_pod(
-            namespace=namespace,
-            label_selector=label_selector
-        )
+        """Randomly terminate pods matching the label selector.
         
-        # Select random pods to kill
-        pods_to_kill = random.sample(pods.items, min(count, len(pods.items)))
-        
-        for pod in pods_to_kill:
-            await self.k8s_client.delete_namespaced_pod(
-                name=pod.metadata.name,
-                namespace=namespace
-            )
-            logger.info(f"Terminated pod {pod.metadata.name}")
-
-# Add this right after the IncidentSimulator class
-class NetworkPartitionSimulator:
-    """Simulates network partitions between groups of services."""
-    
-    def __init__(self):
-        self.active_partitions = []
-        
-    def create_partition(self, service_groups, duration=30):
-        """Create a network partition between the given service groups."""
-        partition = {
-            'groups': service_groups,
-            'end_time': time.time() + duration
-        }
-        self.active_partitions.append(partition)
-        return partition
-    
-    def update_service_health(self, service_name):
-        """Update the health of a service based on active partitions."""
-        health = 1.0  # Default to healthy
-        
-        for partition in self.active_partitions:
-            service_group = next((g for g in partition['groups'] if service_name in g), None)
-            if service_group is None:
-                continue
-                
-            other_services = [s for g in partition['groups'] for s in g if g != service_group]
-            health = max(0.1, health - (0.1 * len(other_services)))
+        Args:
+            namespace: Kubernetes namespace
+            label_selector: Label selector to filter pods (e.g., "app=my-service")
+            count: Number of pods to terminate
+        """
+        if self.simulated_mode:
+            # Simulated mode - just log what would happen
+            logger.info(f"[SIMULATED] Would terminate {count} pods in namespace '{namespace}' with selector '{label_selector}'")
             
-        return health
+            # Simulate some pods being found and terminated
+            simulated_pods = [f"pod-{i}-{uuid.uuid4().hex[:8]}" for i in range(count)]
+            for pod_name in simulated_pods:
+                await asyncio.sleep(random.uniform(0.1, 0.3))  # Simulate API call latency
+                logger.info(f"[SIMULATED] Terminated pod {pod_name}")
+            return
+        
+        # Real Kubernetes mode
+        try:
+            # List pods matching the selector
+            pods = await self.k8s_client.list_namespaced_pod(
+                namespace=namespace,
+                label_selector=label_selector
+            )
+            
+            if not pods.items:
+                logger.warning(f"No pods found matching selector '{label_selector}' in namespace '{namespace}'")
+                return
+            
+            # Select random pods to kill
+            pods_to_kill = random.sample(pods.items, min(count, len(pods.items)))
+            
+            # Terminate selected pods
+            for pod in pods_to_kill:
+                await self.k8s_client.delete_namespaced_pod(
+                    name=pod.metadata.name,
+                    namespace=namespace
+                )
+                logger.info(f"Terminated pod {pod.metadata.name}")
+                
+        except Exception as e:
+            logger.error(f"Error during chaos experiment: {e}", exc_info=True)
+    
+    async def run_network_delay(self, namespace: str, label_selector: str, delay_ms: int, duration_seconds: int):
+        """Inject network delay into pods.
+        
+        Args:
+            namespace: Kubernetes namespace
+            label_selector: Label selector to filter pods
+            delay_ms: Network delay in milliseconds
+            duration_seconds: How long to apply the delay
+        """
+        if self.simulated_mode:
+            logger.info(f"[SIMULATED] Would inject {delay_ms}ms network delay for {duration_seconds}s in namespace '{namespace}'")
+            await asyncio.sleep(1)  # Simulate operation
+            return
+        
+        logger.info(f"Injecting {delay_ms}ms network delay for {duration_seconds}s")
+        # Real implementation would use tools like tc (traffic control) or chaos mesh
+        # This is a placeholder for the actual implementation
+    
+    async def run_cpu_stress(self, namespace: str, label_selector: str, cpu_percent: int, duration_seconds: int):
+        """Apply CPU stress to pods.
+        
+        Args:
+            namespace: Kubernetes namespace
+            label_selector: Label selector to filter pods
+            cpu_percent: CPU utilization percentage to target
+            duration_seconds: How long to apply the stress
+        """
+        if self.simulated_mode:
+            logger.info(f"[SIMULATED] Would stress CPU to {cpu_percent}% for {duration_seconds}s in namespace '{namespace}'")
+            await asyncio.sleep(1)  # Simulate operation
+            return
+        
+        logger.info(f"Applying CPU stress ({cpu_percent}%) for {duration_seconds}s")
+        # Real implementation would use stress-ng or similar tools
+        # This is a placeholder for the actual implementation
 
 
 class ConfigManager:
@@ -786,11 +970,6 @@ class MonitoringSystem:
         logger.warning(f"ALERT: {alert['message']} for {alert['service']}")
         logger.debug(f"Alert details: {json.dumps(alert, indent=2)}")
 
-    
-    def cleanup_expired_partitions(self):
-        now = time.time()
-        self.active_partitions = [p for p in self.active_partitions 
-                                if p['end_time'] > now]
 
 class DOSSimulation:
     """Main simulation class for DOS demonstration with dependency awareness."""
@@ -1113,6 +1292,64 @@ class DOSSimulation:
         print(f"   Service: {incident['service']}")
         print(f"   Duration: {incident['duration_seconds']} seconds")
         print("!" * 60 + "\n")
+    
+    async def run_simulation(self, duration_minutes: int = 15):
+        """
+        Run the simulation for a specified duration.
+        
+        Args:
+            duration_minutes: How long to run the simulation (in minutes)
+        """
+        logger.info(f"Starting DOS simulation for {duration_minutes} minutes...")
+        logger.info(f"Monitoring {len(self.services)} services")
+        
+        # Print initial banner
+        print("\n" + "=" * 100)
+        print("🚀 DEPENDENCY OPS SENTINEL (DOS) - SIMULATION MODE")
+        print("=" * 100)
+        print(f"Duration: {duration_minutes} minutes")
+        print(f"Services: {len(self.services)}")
+        print(f"Incident Probability: {self.incident_probability * 100:.1f}%")
+        print("=" * 100 + "\n")
+        
+        start_time = datetime.utcnow()
+        end_time = start_time + timedelta(minutes=duration_minutes)
+        cycle_count = 0
+        
+        try:
+            while datetime.utcnow() < end_time:
+                cycle_count += 1
+                await self._simulation_cycle()
+                
+                # Log progress every 30 cycles (approximately 1 minute)
+                if cycle_count % 30 == 0:
+                    elapsed = (datetime.utcnow() - start_time).total_seconds() / 60
+                    remaining = duration_minutes - elapsed
+                    logger.info(f"Simulation progress: {elapsed:.1f}/{duration_minutes} minutes elapsed, {remaining:.1f} minutes remaining")
+                
+        except KeyboardInterrupt:
+            logger.info("Simulation interrupted by user")
+        except Exception as e:
+            logger.error(f"Simulation error: {str(e)}", exc_info=True)
+        finally:
+            # Print summary
+            elapsed_time = (datetime.utcnow() - start_time).total_seconds() / 60
+            print("\n" + "=" * 100)
+            print("📊 SIMULATION SUMMARY")
+            print("=" * 100)
+            print(f"Total Runtime: {elapsed_time:.2f} minutes")
+            print(f"Total Cycles: {cycle_count}")
+            print(f"Services Monitored: {len(self.services)}")
+            
+            # Count incidents from history
+            total_incidents = 0
+            if hasattr(self.incident_simulator, 'current_incident') and self.incident_simulator.current_incident:
+                total_incidents += 1
+            
+            print(f"Incidents Detected: {total_incidents}")
+            print("=" * 100 + "\n")
+            
+            logger.info("Simulation completed successfully")
 
 # Add the update_metrics method to IncidentSimulator
 setattr(IncidentSimulator, 'update_metrics', IncidentSimulator.update_incident)

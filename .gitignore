@@ -34,3 +34,28 @@ ENV/
 
 # Project specific
 dosreq.txt
+
+# Environment and configuration
+.env
+.env.local
+.env.*.local
+config.yaml  # Don't commit actual config, only config.example.yaml
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+logs/
+
+# Models
+models/*.pt
+models/*.pth
+!models/.gitkeep
+
+# Coverage
+.coverage
+htmlcov/
+.pytest_cache/

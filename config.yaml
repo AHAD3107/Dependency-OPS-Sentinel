@@ -1,0 +1,95 @@
+# Dependency Ops Sentinel Configuration
+# This is the default configuration file. Copy from config.example.yaml and customize.
+
+# Application settings
+app:
+  name: "Dependency Ops Sentinel"
+  environment: "development"  # or "production", "staging"
+  log_level: "INFO"
+  debug: true
+  host: "0.0.0.0"
+  port: 8000
+  workers: 4
+
+# Authentication settings
+auth:
+  enabled: false  # Disabled by default for development
+  secret_key: "dev-secret-key-change-in-production"
+  algorithm: "HS256"
+  access_token_expire_minutes: 30
+
+# Database configuration
+database:
+  url: "sqlite:///./dos.db"
+  echo_sql: false
+  pool_size: 10
+  max_overflow: 20
+
+# Kubernetes integration
+kubernetes:
+  enabled: false  # Disabled by default
+  in_cluster: false
+  config_file: "~/.kube/config"
+  namespaces:
+    - "default"
+  scan_interval: 60
+
+# Cloud provider integration
+cloud_metrics:
+  enabled: false  # Disabled by default
+  provider: "aws"
+  regions:
+    - "us-east-1"
+  scan_interval: 300
+
+# Alerting configuration
+alerting:
+  enabled: false  # Disabled by default
+  default_notification_channels: []
+
+# Machine learning model settings
+ml_models:
+  anomaly_detection:
+    model_path: "models/anomaly_detection.pt"
+    threshold: 0.85
+    retrain_interval: 86400
+  root_cause_analysis:
+    model_path: "models/root_cause.pt"
+    confidence_threshold: 0.7
+  analyzer:
+    num_nodes: 10  # Number of services/nodes in dependency graph
+    input_dim: 10  # Dimension of input features per node
+    hidden_dim: 128  # Hidden dimension for neural networks
+    window_size: 60  # Time window size for metrics buffer (seconds)
+
+# Caching configuration
+cache:
+  enabled: false  # Disabled by default
+  backend: "inmemory"
+  ttl: 300
+
+# Monitoring and metrics
+monitoring:
+  prometheus:
+    enabled: false
+    port: 9090
+  health_check_interval: 30
+  metrics_prefix: "dos_"
+
+# Rate limiting
+rate_limiting:
+  enabled: false
+  rate_limit: "100/minute"
+
+# Feature flags
+features:
+  enable_auto_remediation: false
+  enable_advanced_analytics: true
+  enable_anomaly_detection: true
+  enable_root_cause_analysis: true
+
+# API documentation
+openapi:
+  title: "Dependency Ops Sentinel API"
+  description: "API documentation for Dependency Ops Sentinel"
+  version: "1.0.0"
