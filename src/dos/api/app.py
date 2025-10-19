@@ -4,11 +4,13 @@ from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
 import uvicorn
 import logging
+import os
 from datetime import datetime
 
 from dos.core.analyzer import DependencyGraphAnalyzer, ImpactAnalyzer, TemporalAnalyzer
 from dos.ingestion.data_ingestor import DataIngestionManager
 from dos.config import get_config, Config
+from dos.core.alerting import AlertManager, create_notifier
 
 # Load configuration
 try:
@@ -83,6 +85,39 @@ ingestion_config = {
 
 data_manager = DataIngestionManager(ingestion_config)
 
+# Initialize Alert Manager
+alert_manager = AlertManager(
+    suppression_window=300,  # 5 minutes
+    dedupe_window=60  # 1 minute
+)
+
+# Register notification channels if configured
+if config.alerting.enabled:
+    logger.info("Alerting is enabled, registering notification channels")
+    
+    # Register email notifier if configured
+    try:
+        email_config = {
+            'smtp_host': os.getenv('SMTP_HOST', 'smtp.example.com'),
+            'smtp_port': int(os.getenv('SMTP_PORT', 587)),
+            'smtp_user': os.getenv('SMTP_USER', ''),
+            'smtp_password': os.getenv('SMTP_PASSWORD', ''),
+            'from_email': os.getenv('SMTP_FROM', 'dos-alerts@example.com'),
+            'to_emails': os.getenv('SMTP_TO', 'team@example.com').split(','),
+            'use_tls': True
+        }
+        
+        if email_config['smtp_user'] and email_config['smtp_password']:
+            email_notifier = create_notifier('email', email_config)
+            alert_manager.register_notification_channel('email', email_notifier.send)
+            logger.info("Email notifications registered")
+        else:
+            logger.warning("Email credentials not configured, skipping email notifications")
+    except Exception as e:
+        logger.error(f"Failed to register email notifier: {e}")
+else:
+    logger.info("Alerting is disabled")
+
 # Models
 class HealthCheckResponse(BaseModel):
     status: str
@@ -131,6 +166,24 @@ async def analyze_component(request: AnalysisRequest):
             root_cause_probs=[root_cause_confidence],
             metadata=request.metadata or {}
         )
+        
+        # Create alert if severity is high or critical
+        if impact['severity'] in ['high', 'critical'] and config.alerting.enabled:
+            alert = alert_manager.add_alert(
+                name=f"Anomaly detected in {request.component_id}",
+                severity=impact['severity'],
+                message=f"Anomaly score: {anomaly_score:.2f}, Root cause confidence: {root_cause_confidence:.2f}",
+                metadata={
+                    'component_id': request.component_id,
+                    'anomaly_score': anomaly_score,
+                    'root_cause_confidence': root_cause_confidence,
+                    'recommendations': impact['recommendations'],
+                    **(request.metadata or {})
+                },
+                dedupe_key=f"{request.component_id}-{impact['severity']}"
+            )
+            if alert:
+                logger.info(f"Alert created: {alert.id} for component {request.component_id}")
         
         return {
             "component_id": request.component_id,

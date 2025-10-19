@@ -147,3 +147,22 @@ class AlertManager:
             self.alerts[alert_id].acknowledged = True
             return True
         return False
+    
+    def _match_conditions(self, conditions: dict, metadata: Optional[dict]) -> bool:
+        """Check if metadata matches suppression conditions."""
+        if not metadata:
+            return False
+        
+        for key, value in conditions.items():
+            if metadata.get(key) != value:
+                return False
+        
+        return True
+    
+    def get_active_alerts(self) -> List[Alert]:
+        """Get all active (non-acknowledged) alerts."""
+        return [alert for alert in self.alerts.values() if not alert.acknowledged]
+    
+    def get_alert(self, alert_id: str) -> Optional[Alert]:
+        """Get a specific alert by ID."""
+        return self.alerts.get(alert_id)

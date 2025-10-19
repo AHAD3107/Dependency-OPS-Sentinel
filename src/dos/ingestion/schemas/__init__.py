@@ -1,4 +1,4 @@
-""
+"""
 Signal schemas for data ingestion (Experimental)
 
 This module defines the core data models used throughout the ingestion pipeline.
