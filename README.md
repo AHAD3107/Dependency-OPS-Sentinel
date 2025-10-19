@@ -168,68 +168,53 @@ DOS/
 
 ## 🎮 Simulation Environment
 
-Dependency Ops Sentinel includes a realistic simulation environment that mimics production microservices behavior for testing and demonstration purposes. The simulation now includes comprehensive support for infrastructure changes, configuration updates, and cloud events.
+DOS includes a comprehensive simulation environment that mimics production microservices behavior for testing and demonstration.
 
-### Key Features
-
-#### Infrastructure & Deployment Simulation
-- **Deployment Events**: Simulate deployment issues like ImagePullBackOff, CrashLoopBackOff
-- **Rolling Updates**: Model canary deployments and blue/green deployments
-- **Version Management**: Track service versions and their compatibility
-
-#### Configuration Management
-- **Dynamic Config Changes**: Simulate runtime configuration updates
-- **Secrets Rotation**: Test secrets management and rotation scenarios
-- **Environment Variables**: Model environment-specific configurations
-
-#### Feature Flags
-- **Flag Toggling**: Enable/disable features dynamically
-- **Gradual Rollouts**: Simulate percentage-based feature rollouts
-- **Targeted Releases**: Test features for specific user segments
-
-#### Cloud & Infrastructure
-- **Region Outages**: Simulate regional failures and AZ outages
-- **Resource Scaling**: Test auto-scaling behaviors
-- **Cloud Provider Events**: Model maintenance windows and instance terminations
+### What's Simulated
 
 #### 1. Realistic Service Behavior
-- **Daily Traffic Patterns**: Simulates natural traffic fluctuations (day/night, week/weekend)
-- **Resource Usage**: Realistic CPU/memory variations with configurable baselines
-- **Service Dependencies**: Models complex inter-service relationships
+- **11 Microservices**: API Gateway, User Service, Product Service, Order Service, Payment Service, Inventory Service, Notification Service, Analytics Service, Search Service, Database, Cache
+- **Dependency Graph**: Complex inter-service dependencies with health propagation
+- **Daily Patterns**: Traffic fluctuations (day/night, weekday/weekend cycles)
+- **Resource Metrics**: CPU, memory, latency, error rates with realistic baselines
 
-#### 2. Incident Simulation
-- **Multiple Incident Types**:
-  - CPU Spikes
-  - Memory Leaks
-  - Network Latency
-  - Error Rate Increases
-  - Cascading Failures
-- **Configurable Severity**: Control impact and duration of incidents
+#### 2. Incident Types (7 Types)
+- **CPU Spikes**: Sudden CPU usage increases
+- **Memory Leaks**: Gradual memory consumption leading to OOM
+- **Network Latency**: Increased response times and timeouts
+- **Error Rate Increases**: Failed requests and user-facing errors
+- **Cascading Failures**: Multi-service impact with dependency propagation
+- **Deployment Issues**: ImagePullBackOff, CrashLoopBackOff scenarios
+- **Config Mismatches**: Environment variables, secrets, resource limits
 
-#### 3. Real-time Monitoring
-- **Live Metrics**: View service health in real-time
-- **Incident Alerts**: Get notified when issues are detected
-- **Historical Data**: Analyze patterns and trends over time
+#### 3. Configuration & Infrastructure Events
+- **Config Changes**: Database pools, timeouts, feature flags
+- **Cloud Events**: Instance terminations, maintenance windows, scaling events
+- **Deployment Events**: Version updates, rollout tracking
 
-### Running the Simulation
+#### 4. Running the Simulation
+```bash
+# Basic simulation (5 minutes)
+python simulations/demo_simulation.py
 
-1. **Start the simulation**:
-   ```bash
-   python simulations/demo_simulation.py
-   ```
+# Custom duration and incident rate
+python simulations/demo_simulation.py --duration 10 --incident-probability 0.2
 
-2. **Observe the output**:
-   ```
-   [14:30:00] All services operating normally
-   [14:31:15] 🚨 INCIDENT: CPU spike detected in payment-service (Duration: 180s)
-   [14:32:00] 🔄 payment-service metrics: CPU=85% | Latency=200ms | Errors=2%
-   [14:34:15] ✅ INCIDENT RESOLVED: payment-service CPU spike
-   ```
+# E-commerce case study (7 days of data)
+python simulations/ecommerce_case_study.py
+python simulations/analyze_case_study.py
+```
 
-3. **Customize the simulation**:
-   - Modify `ServiceGenerator` for different baseline metrics
-   - Adjust incident probabilities in `IncidentSimulator`
-   - Add new service dependencies as needed
+### Simulation Output
+```
+🚀 DEPENDENCY OPS SENTINEL (DOS) - SIMULATION MODE
+Duration: 5 minutes | Services: 11 | Incident Probability: 10.0%
+
+[14:30:00] ✅ All services operating normally
+[14:30:15] 📊 api-gateway: CPU=35% | Memory=45% | Latency=50ms
+[14:31:20] 🚨 INCIDENT: CPU spike in payment-service (Duration: 180s)
+[14:34:20] ✅ INCIDENT RESOLVED: payment-service CPU spike
+```
 
 ## 🔄 Detailed Simulation Flow
 
