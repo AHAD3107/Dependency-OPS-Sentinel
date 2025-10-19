@@ -55,6 +55,39 @@ The Quick Start Guide covers:
 
 ### 🔔 Alerting & Notifications
 
+```mermaid
+flowchart LR
+    A[Anomaly Detected] --> B[Generate Alert]
+    B --> C{Check Fingerprint}
+    C -->|Duplicate| D[Suppress]
+    C -->|New| E[Check Severity]
+    
+    E -->|Critical| F[Multi-Channel]
+    E -->|Warning| G[Single Channel]
+    E -->|Info| H[Log Only]
+    
+    F --> F1[Email]
+    F --> F2[Slack]
+    F --> F3[PagerDuty]
+    
+    G --> G1[Email]
+    
+    F1 --> I[Track Status]
+    F2 --> I
+    F3 --> I
+    G1 --> I
+    
+    I --> J{Acknowledged?}
+    J -->|No| K[Escalate]
+    J -->|Yes| L[Resolve]
+    
+    style A fill:#f44336
+    style D fill:#9e9e9e
+    style F fill:#ff9800
+    style L fill:#4caf50
+```
+
+**Features**:
 - **Multi-Channel Alerts**: Email, Slack, PagerDuty integration (Email fully implemented)
 - **Smart Deduplication**: Prevents alert storms with fingerprint-based deduplication
 - **Alert Suppression**: Time-based and condition-based suppression rules
@@ -63,6 +96,36 @@ The Quick Start Guide covers:
 
 ### 🧠 Machine Learning Models
 
+```mermaid
+graph LR
+    A[Input Metrics] --> B[LSTM Autoencoder]
+    A --> C[Transformer]
+    A --> D[Graph Neural Network]
+    A --> E[Temporal Analyzer]
+    
+    B --> F[Anomaly Score]
+    C --> F
+    D --> F
+    E --> F
+    
+    F --> G{Threshold}
+    G -->|Above| H[Alert]
+    G -->|Below| I[Normal]
+    
+    subgraph GNN Details
+    D1[Performance Head]
+    D2[Error Propagation Head]
+    D3[Resource Contention Head]
+    D4[Traffic Pattern Head]
+    end
+    
+    D --> D1
+    D --> D2
+    D --> D3
+    D --> D4
+```
+
+**Model Components**:
 - **LSTM Autoencoder**: Time series anomaly detection with reconstruction error
 - **Transformer Models**: Attention-based sequence modeling for long-range dependencies
 - **Graph Neural Networks**: SpecializedGATv2 with 4 attention heads:
@@ -170,6 +233,42 @@ DOS/
 
 DOS includes a comprehensive simulation environment that mimics production microservices behavior for testing and demonstration.
 
+### Microservices Architecture
+
+```mermaid
+graph TB
+    Client[Client Requests] --> AG[API Gateway]
+    
+    AG --> US[User Service]
+    AG --> PS[Product Service]
+    AG --> OS[Order Service]
+    AG --> SS[Search Service]
+    
+    US --> DB[(Database)]
+    US --> Cache[(Cache)]
+    
+    PS --> DB
+    PS --> Cache
+    PS --> IS[Inventory Service]
+    
+    OS --> US
+    OS --> PS
+    OS --> PayS[Payment Service]
+    OS --> IS
+    OS --> NS[Notification Service]
+    
+    PayS --> PP[Payment Processor]
+    PayS --> NS
+    
+    AG --> AS[Analytics Service]
+    NS --> AS
+    
+    style AG fill:#ff9999
+    style DB fill:#99ccff
+    style Cache fill:#99ccff
+    style PP fill:#ffcc99
+```
+
 ### What's Simulated
 
 #### 1. Realistic Service Behavior
@@ -179,20 +278,84 @@ DOS includes a comprehensive simulation environment that mimics production micro
 - **Resource Metrics**: CPU, memory, latency, error rates with realistic baselines
 
 #### 2. Incident Types (7 Types)
-- **CPU Spikes**: Sudden CPU usage increases
+
+```mermaid
+mindmap
+  root((Incident Types))
+    Resource Issues
+      CPU Spikes
+        85-95% usage
+        60-180s duration
+      Memory Leaks
+        Gradual increase
+        120-300s duration
+    Network Issues
+      Network Latency
+        500-2000ms
+        60-180s duration
+      Error Rate Increase
+        15-30% errors
+        60-120s duration
+    System Issues
+      Cascading Failures
+        Multi-service
+        120-300s duration
+      Deployment Issues
+        ImagePullBackOff
+        CrashLoopBackOff
+      Config Mismatches
+        Env vars
+        Secrets
+```
+
+**Incident Details**:
+- **CPU Spikes**: Sudden CPU usage increases (85-95%)
 - **Memory Leaks**: Gradual memory consumption leading to OOM
-- **Network Latency**: Increased response times and timeouts
-- **Error Rate Increases**: Failed requests and user-facing errors
+- **Network Latency**: Increased response times and timeouts (500-2000ms)
+- **Error Rate Increases**: Failed requests and user-facing errors (15-30%)
 - **Cascading Failures**: Multi-service impact with dependency propagation
 - **Deployment Issues**: ImagePullBackOff, CrashLoopBackOff scenarios
 - **Config Mismatches**: Environment variables, secrets, resource limits
 
 #### 3. Configuration & Infrastructure Events
-- **Config Changes**: Database pools, timeouts, feature flags
-- **Secrets Rotation**: Automatic rotation of passwords, API keys, JWT secrets, encryption keys
-- **Cloud Events**: Instance terminations, maintenance windows, scaling events
-- **Region Outages**: Full and partial region failures with AZ-level granularity
-- **Rolling Updates**: Canary, blue-green, and rolling deployment strategies
+
+```mermaid
+graph TD
+    A[System Events] --> B[Config Changes 5%]
+    A --> C[Feature Flags 3%]
+    A --> D[Secrets Rotation 1%]
+    A --> E[Rolling Updates 2%]
+    A --> F[Region Outages 0.5%]
+    A --> G[Cloud Events 2%]
+    
+    B --> B1[Database pools]
+    B --> B2[Timeouts]
+    B --> B3[Rate limits]
+    
+    D --> D1[Passwords]
+    D --> D2[API Keys]
+    D --> D3[JWT Secrets]
+    
+    E --> E1[Rolling]
+    E --> E2[Canary]
+    E --> E3[Blue-Green]
+    
+    F --> F1[Full Region]
+    F --> F2[Partial AZ]
+    
+    style A fill:#ffeb3b
+    style D fill:#4caf50
+    style E fill:#2196f3
+    style F fill:#f44336
+```
+
+**Event Types**:
+- **Config Changes** (5%): Database pools, timeouts, feature flags
+- **Feature Flags** (3%): A/B tests, gradual rollouts
+- **Secrets Rotation** (1%): Automatic rotation of passwords, API keys, JWT secrets, encryption keys
+- **Rolling Updates** (2%): Canary, blue-green, and rolling deployment strategies
+- **Region Outages** (0.5%): Full and partial region failures with AZ-level granularity
+- **Cloud Events** (2%): Instance terminations, maintenance windows, scaling events
 - **Version Management**: Service version tracking and compatibility checking
 
 #### 4. Running the Simulation
@@ -551,6 +714,41 @@ graph LR
 
 ## 💻 Installation & Setup
 
+### Installation Flow
+
+```mermaid
+flowchart TD
+    A[Start] --> B{Have Python 3.9+?}
+    B -->|No| C[Install Python]
+    B -->|Yes| D[Clone Repository]
+    C --> D
+    
+    D --> E[Create Virtual Environment]
+    E --> F[Activate venv]
+    F --> G[Install Core Dependencies]
+    
+    G --> H{Need ML Models?}
+    H -->|Yes| I[Install PyTorch + TensorBoard]
+    H -->|No| J[Copy Config Files]
+    I --> J
+    
+    J --> K[Edit config.yaml & .env]
+    K --> L{Choose Mode}
+    
+    L -->|Simulation| M[python simulations/demo_simulation.py]
+    L -->|API Server| N[uvicorn dos.api.app:app]
+    L -->|Docker| O[docker-compose up]
+    
+    M --> P[✅ Running]
+    N --> P
+    O --> P
+    
+    style A fill:#4caf50
+    style P fill:#4caf50
+    style H fill:#ffeb3b
+    style L fill:#2196f3
+```
+
 ### Prerequisites
 
 - **Python 3.9+** (Required)
@@ -873,6 +1071,38 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - Thanks to all contributors who have helped shape this project
 
 ## 📊 Results / Benchmarks
+
+### Performance Comparison
+
+```mermaid
+%%{init: {'theme':'base', 'themeVariables': { 'primaryColor':'#4caf50'}}}%%
+graph TB
+    subgraph "Detection Time"
+    A1[Industry: 15-30 min] --> A2[DOS: 4.2 min]
+    end
+    
+    subgraph "Resolution Time"
+    B1[Industry: 4-8 hours] --> B2[DOS: 90 min]
+    end
+    
+    subgraph "Alert Volume"
+    C1[Before: 1,200 alerts/day] --> C2[After: 384 alerts/day]
+    end
+    
+    subgraph "False Positives"
+    D1[Industry: 15-25%] --> D2[DOS: 2.1%]
+    end
+    
+    subgraph "Automation"
+    E1[Industry: 15-25%] --> E2[DOS: 85%]
+    end
+    
+    style A2 fill:#4caf50
+    style B2 fill:#4caf50
+    style C2 fill:#4caf50
+    style D2 fill:#4caf50
+    style E2 fill:#4caf50
+```
 
 ### Performance Metrics
 
