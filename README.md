@@ -4,66 +4,97 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
+**An intelligent dependency monitoring and incident response system that provides real-time anomaly detection, root cause analysis, and automated remediation for complex distributed systems.**
+
+---
+
+## 📚 Documentation
+
+- **[Quick Start Guide](QUICKSTART_GUIDE.md)** - Get running with mock data in 10 minutes
+- **[Model Training Guide](MODEL_TRAINING_GUIDE.md)** - Train and deploy ML models
+- **[API Documentation](http://localhost:8000/docs)** - Interactive API docs (when server is running)
+- **[Configuration Guide](config.example.yaml)** - Complete configuration reference
+
+---
+
 ## 🚀 Quick Start
 
-### Basic Setup
-Try the [Hello World example](examples/hello_world/README.md) to see DOS in action with minimal setup:
-
-### Advanced Modeling
-For machine learning capabilities, check out the [Modeling Guide](src/dos/modeling/README.md):
+Get DOS running in under 10 minutes:
 
 ```bash
-# Install additional ML dependencies
-pip install torch torchvision tensorboard
+# 1. Clone and setup
+git clone https://github.com/learningdebunked/Dependency-OPS-Sentinel.git
+cd Dependency-OPS-Sentinel
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
 
-# Run the example training script
-cd examples/modeling
-python train_example.py
+# 2. Run simulation
+python simulations/demo_simulation.py
 ```
 
-### Distributed Training
-To train on multiple GPUs:
+**📖 For complete setup instructions, see [QUICKSTART_GUIDE.md](QUICKSTART_GUIDE.md)**
 
-```bash
-torchrun --nproc_per_node=4 -m dos.modeling.distributed \
-    --config configs/transformer.yaml \
-    --data-dir /path/to/data
-```
-
-```bash
-# Navigate to the example
-cd examples/hello_world
-
-# Install dependencies
-pip install pyyaml
-
-# Run the example
-python hello_dos.py
-```
-
-This will start a simple monitoring simulation that demonstrates DOS's core features.
-
-An intelligent dependency monitoring and incident response system that provides real-time anomaly detection, root cause analysis, and automated remediation for complex distributed systems.
+The Quick Start Guide covers:
+- Installation & prerequisites
+- Configuration setup
+- Running simulations
+- Starting the API server
+- Training ML models
+- Troubleshooting common issues
 
 ## ✨ Features
 
-### Core Monitoring
-- **Automated Dependency Monitoring**: Real-time monitoring of infrastructure and application dependencies
-- **Anomaly Detection**: Machine learning-powered detection of abnormal behavior
-- **Root Cause Analysis**: Identifies the source of issues in complex dependency graphs
-- **Impact Assessment**: Evaluates the business impact of incidents
-- **Automated Remediation**: Suggests and can execute remediation actions
-- **Multi-Cloud Support**: Works across AWS, Azure, GCP, and on-premises environments
-- **Kubernetes-Native**: Built with cloud-native technologies in mind
-- **Real-time Alerts**: Configurable alerting for critical system events
-- **Comprehensive Dashboard**: Visualize system health and dependencies
+### 🎯 Core Capabilities
 
-### Advanced Modeling
-- **Multiple Model Architectures**: Choose from LSTM, Transformer, and TCN models
-- **Distributed Training**: Scale training across multiple GPUs
-- **Customizable Pipelines**: Easily extend with custom models and data loaders
-- **Experiment Tracking**: Built-in support for TensorBoard and MLflow
-- **Production-Ready**: Export models to ONNX or TorchScript for serving
+- **Real-time Anomaly Detection**: ML-powered detection using LSTM, Transformer, and Graph Neural Networks
+- **Root Cause Analysis**: Advanced causal inference with PC algorithm and Bayesian networks
+- **Dependency Graph Analysis**: Specialized GATv2 with multi-head attention for different dependency types
+- **Impact Assessment**: Automatic severity classification and business impact evaluation
+- **Automated Remediation**: Self-healing actions with rollback capabilities
+- **Temporal Pattern Analysis**: LSTM with attention for time-series anomaly detection
+
+### 🔔 Alerting & Notifications
+
+- **Multi-Channel Alerts**: Email, Slack, PagerDuty integration (Email fully implemented)
+- **Smart Deduplication**: Prevents alert storms with fingerprint-based deduplication
+- **Alert Suppression**: Time-based and condition-based suppression rules
+- **Severity-Based Routing**: Critical alerts to multiple channels automatically
+- **Alert Acknowledgment**: Track alert status and resolution
+
+### 🧠 Machine Learning Models
+
+- **LSTM Autoencoder**: Time series anomaly detection with reconstruction error
+- **Transformer Models**: Attention-based sequence modeling for long-range dependencies
+- **Graph Neural Networks**: SpecializedGATv2 with 4 attention heads:
+  - Performance dependencies
+  - Error propagation
+  - Resource contention
+  - Traffic patterns
+- **Temporal Analyzer**: Bidirectional LSTM with multi-head attention
+- **Distributed Training**: Multi-GPU support with PyTorch DDP
+
+### ⚙️ Configuration Management
+
+- **YAML Configuration**: Comprehensive config.yaml with validation
+- **Environment Variables**: Override any setting via .env file
+- **Type-Safe Config**: Pydantic models with automatic validation
+- **Hot Reload**: Configuration changes without restart (development mode)
+- **Secrets Management**: Secure handling of credentials and API keys
+
+### 📊 Data Ingestion
+
+- **Kubernetes Integration**: Native k8s metrics collection
+- **Multi-Cloud Support**: AWS, Azure, GCP metrics
+- **Custom Metrics**: Extensible data source framework
+- **Real-time Processing**: Async data collection and processing
+
+### 🎮 Simulation & Testing
+
+- **Realistic Simulations**: 11-service microservices environment
+- **Incident Types**: CPU spikes, memory leaks, network latency, cascading failures
+- **Configuration Changes**: Simulate deployments, config updates, feature flags
+- **Cloud Events**: Region outages, scaling events, maintenance windows
+- **E-commerce Case Study**: 7-day production-like dataset with analysis tools
 
 ## 🏗️ Architecture
 
@@ -86,7 +117,53 @@ graph TD
     C1[Anomaly Detection]
     C2[Root Cause Analysis]
     C3[Impact Assessment]
+    C4[Graph Neural Networks]
+    C5[Temporal Analysis]
     end
+    
+    subgraph Alerting System
+    D1[Email Notifier]
+    D2[Slack Notifier]
+    D3[PagerDuty Notifier]
+    D4[Alert Manager]
+    end
+```
+
+## 📁 Project Structure
+
+```
+DOS/
+├── src/dos/
+│   ├── api/                    # FastAPI application
+│   │   └── app.py             # Main API server with endpoints
+│   ├── core/                   # Core analysis engine
+│   │   ├── analyzer.py        # Main dependency graph analyzer
+│   │   ├── graph_models.py    # Specialized graph neural networks
+│   │   ├── anomaly_detector.py # Anomaly detection algorithms
+│   │   ├── alerting/          # Alert management system
+│   │   │   ├── alert_manager.py  # Alert deduplication & routing
+│   │   │   └── notifiers.py      # Email, Slack, PagerDuty notifiers
+│   │   ├── rca/               # Root cause analysis
+│   │   ├── causal/            # Causal inference (PC algorithm)
+│   │   └── thresholding/      # Adaptive thresholding
+│   ├── ingestion/             # Data collection
+│   │   ├── data_ingestor.py  # Main ingestion manager
+│   │   ├── sources/           # Data source connectors
+│   │   └── schemas/           # Data schemas
+│   ├── modeling/              # ML model training
+│   │   ├── trainer.py         # Training utilities
+│   │   ├── models/            # Model implementations
+│   │   └── distributed.py     # Multi-GPU training
+│   └── config.py              # Configuration management
+├── simulations/               # Mock data generators
+│   ├── demo_simulation.py    # Main simulation script
+│   └── ecommerce_case_study.py # E-commerce case study
+├── tests/                     # Unit tests
+├── examples/                  # Example scripts
+├── config.yaml               # Main configuration
+├── .env.example              # Environment variables template
+├── QUICKSTART_GUIDE.md       # Getting started guide
+└── MODEL_TRAINING_GUIDE.md   # Model training guide
 ```
 
 ## 🎮 Simulation Environment
@@ -465,67 +542,91 @@ graph LR
     S3 --> S4
 ```
 
-## 🚀 Quick Start
+## 💻 Installation & Setup
 
 ### Prerequisites
 
-- Python 3.9+
-- PyTorch 2.0+
-- Docker (optional)
-- Kubernetes cluster (for full functionality)
-- Cloud provider credentials (AWS/Azure/GCP, if using cloud services)
+- **Python 3.9+** (Required)
+- **pip** (Python package manager)
+- **Git** (For cloning repository)
+- **PyTorch 2.0+** (Optional, for ML models)
+- **Docker** (Optional, for containerized deployment)
+- **Kubernetes cluster** (Optional, for production deployment)
 
-### Installation
+### Installation Steps
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/your-org/dependency-ops-sentinel.git
-   cd dependency-ops-sentinel
+   git clone https://github.com/learningdebunked/Dependency-OPS-Sentinel.git
+   cd Dependency-OPS-Sentinel
    ```
 
-2. **Set up a virtual environment**:
+2. **Create virtual environment**:
    ```bash
-   python -m venv venv
+   python3 -m venv venv
    source venv/bin/activate  # On Windows: .\venv\Scripts\activate
    ```
 
 3. **Install dependencies**:
    ```bash
+   # Core dependencies
    pip install -r requirements.txt
+   
+   # Optional: ML dependencies for model training
+   pip install torch torchvision tensorboard
+   
+   # Optional: Development dependencies
+   pip install -r requirements-dev.txt
    ```
 
 ### Configuration
 
-1. Copy the example configuration file:
+1. **Create configuration files**:
    ```bash
    cp config.example.yaml config.yaml
+   cp .env.example .env
    ```
 
-2. Update `config.yaml` with your settings (see [Configuration Guide](docs/configuration.md))
+2. **Edit configuration** (optional):
+   - `config.yaml` - Main application settings
+   - `.env` - Environment variables and secrets
 
-### Running the Application
+3. **Key configuration options**:
+   ```yaml
+   # config.yaml
+   app:
+     environment: "development"
+     log_level: "INFO"
+     port: 8000
+   
+   ml_models:
+     analyzer:
+       num_nodes: 10
+       use_specialized_gat: false  # Enable advanced graph models
+   
+   alerting:
+     enabled: false  # Enable email alerts
+   ```
 
-#### Development Mode
+### Running DOS
 
-Start the API server with hot-reload:
+#### Option 1: Simulation Mode
 ```bash
-uvicorn dos.api.app:app --reload
+python simulations/demo_simulation.py
 ```
 
-Access the API at `http://localhost:8000`
+#### Option 2: API Server
+```bash
+python -m uvicorn dos.api.app:app --reload
+# Visit http://localhost:8000/docs
+```
 
-#### Using Docker
-
-Build and run with Docker Compose:
+#### Option 3: Docker
 ```bash
 docker-compose up --build
 ```
 
-This will start:
-- DOS API (port 8000)
-- Prometheus (port 9090)
-- Grafana (port 3000)
-- Redis (port 6379)
+**For complete setup instructions, see [QUICKSTART_GUIDE.md](QUICKSTART_GUIDE.md)**
 
 ## 🛠️ Features in Detail
 
@@ -918,6 +1019,41 @@ memory_usage       0.45             0.45   +0.34%
    - `incident_timeline.png` - Timeline of all incidents
    - `cpu_usage.png` - Service CPU usage patterns
 
-## 📬 Contact
+## 🆕 Recent Updates
 
-For questions or support, please [open an issue](https://github.com/your-org/dependency-ops-sentinel/issues) or contact our team at poreddykapil@ieee.org
+### Latest Features (v0.2.0)
+
+- ✅ **Email Alerting System**: Fully implemented with HTML templates and SMTP support
+- ✅ **Configuration Management**: Type-safe config with Pydantic validation
+- ✅ **Graph Model Integration**: Specialized GATv2 with multi-head attention
+- ✅ **Alert Deduplication**: Smart fingerprint-based alert management
+- ✅ **Environment Variables**: Complete .env support for all settings
+- ✅ **Comprehensive Documentation**: Quick Start and Model Training guides
+
+### Bug Fixes
+
+- Fixed missing methods in IncidentSimulator
+- Resolved TemporalAnalyzer shape mismatches
+- Fixed duplicate code in graph_models.py
+- Corrected Pydantic v2 compatibility issues
+- Fixed syntax errors in ingestion schemas
+
+### Coming Soon
+
+- 🔜 Slack and PagerDuty notifier implementations
+- 🔜 Real-time dashboard with WebSocket support
+- 🔜 Advanced RCA with causal discovery
+- 🔜 Kubernetes operator for automated deployment
+- 🔜 Grafana dashboard templates
+
+## 📬 Contact & Support
+
+- **Issues**: [GitHub Issues](https://github.com/learningdebunked/Dependency-OPS-Sentinel/issues)
+- **Email**: poreddykapil@ieee.org
+- **Documentation**: See [QUICKSTART_GUIDE.md](QUICKSTART_GUIDE.md) and [MODEL_TRAINING_GUIDE.md](MODEL_TRAINING_GUIDE.md)
+
+## 🙏 Acknowledgments
+
+- Built with ❤️ for the DevOps and SRE community
+- Powered by PyTorch, FastAPI, and PyTorch Geometric
+- Inspired by real-world challenges in managing complex distributed systems
