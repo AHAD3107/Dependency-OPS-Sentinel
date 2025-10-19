@@ -15,7 +15,7 @@ import json
 
 # Mock data generators
 class ServiceGenerator:
-    """Generate realistic service metrics."""
+    """Generate realistic service metrics with dependency awareness."""
     
     def __init__(self, service_name: str, baseline_cpu: float = 0.3, baseline_memory: float = 0.4):
         self.service_name = service_name
@@ -24,28 +24,77 @@ class ServiceGenerator:
         self.request_rate = 100  # requests per second
         self.error_rate = 0.01  # 1% error rate
         self.latency_ms = 50  # average latency in ms
+        self.last_metrics = {}
+        self.dependencies = self._init_dependencies()
+        self.dependency_health = {dep: 1.0 for dep in self.dependencies}  # 1.0 = fully healthy
+        
+    def _init_dependencies(self) -> List[str]:
+        """Define service dependencies."""
+        deps = {
+            "api-gateway": ["user-service", "product-service", "order-service"],
+            "user-service": ["database"],
+            "product-service": ["database", "cache"],
+            "order-service": ["payment-service", "inventory-service"],
+            "payment-service": ["payment-processor"],
+            "inventory-service": ["database", "cache"]
+        }
+        return deps.get(self.service_name, [])
+        
+    def update_dependency_health(self, dependency: str, health: float):
+        """Update the health status of a dependency.
+        
+        Args:
+            dependency: Name of the dependent service
+            health: Health score between 0.0 (unhealthy) and 1.0 (healthy)
+        """
+        if dependency in self.dependencies:
+            self.dependency_health[dependency] = max(0.0, min(1.0, health))
+    
+    def _calculate_dependency_impact(self) -> float:
+        """Calculate the overall impact of dependencies on this service."""
+        if not self.dependencies:
+            return 1.0  # No dependencies = no impact
+            
+        # Use the health of the worst-performing dependency
+        return min(self.dependency_health.values())
         
     def generate_metrics(self, timestamp: datetime) -> Dict[str, Any]:
-        """Generate metrics for this service."""
-        # Add some random variation
-        cpu = max(0.1, min(0.9, self.baseline_cpu + random.uniform(-0.1, 0.1)))
-        memory = max(0.2, min(0.8, self.baseline_memory + random.uniform(-0.05, 0.05)))
+        """Generate metrics for this service with dependency awareness."""
+        # Calculate dependency impact (1.0 = no impact, 0.0 = critical impact)
+        dep_impact = self._calculate_dependency_impact()
         
-        # Simulate daily pattern
+        # Add some random variation, scaled by dependency health
+        cpu_variation = random.uniform(-0.1, 0.1) * dep_impact
+        memory_variation = random.uniform(-0.05, 0.05) * (0.5 + 0.5 * dep_impact)
+        
+        cpu = max(0.1, min(0.95, self.baseline_cpu + cpu_variation))
+        memory = max(0.2, min(0.9, self.baseline_memory + memory_variation))
+        
+        # Simulate daily pattern with weekend/weekday variation
         hour = timestamp.hour
+        is_weekend = timestamp.weekday() >= 5
         daily_factor = 1.0 + 0.3 * np.sin(2 * np.pi * (hour / 24))
-        
-        return {
+        if is_weekend:
+            daily_factor *= 0.7  # Lower traffic on weekends
+            
+        # Calculate metrics with dependency impact
+        metrics = {
             "timestamp": timestamp.isoformat(),
             "service": self.service_name,
-            "cpu_usage": cpu * daily_factor,
+            "cpu_usage": min(0.99, cpu * daily_factor * (1.2 - 0.2 * dep_impact)),
             "memory_usage": memory,
-            "request_rate": self.request_rate * daily_factor,
-            "error_rate": self.error_rate,
-            "latency_ms": self.latency_ms,
+            "request_rate": max(1, self.request_rate * daily_factor * dep_impact),
+            "error_rate": min(0.99, self.error_rate * (2.0 - dep_impact)),
+            "latency_ms": max(10, self.latency_ms * (1.5 - 0.5 * dep_impact)),
             "pod_count": 3,
-            "healthy": True
+            "healthy": dep_impact > 0.5,
+            "dependencies": self.dependencies,
+            "dependency_health": self.dependency_health.copy(),
+            "dependency_impact": dep_impact
         }
+        
+        self.last_metrics = metrics
+        return metrics
 
 class ConfigChangeGenerator:
     """Generate configuration changes and feature flags."""
@@ -260,51 +309,198 @@ class IncidentSimulator:
         }
 
 class DOSSimulation:
-    """Main simulation class for DOS demonstration."""
+    """Main simulation class for DOS demonstration with dependency awareness."""
     
     def __init__(self):
+        # Define services in dependency order (most dependent last)
         self.services = [
-            "api-gateway",
+            "database",  # Core dependencies first
+            "cache",
+            "payment-processor",
             "user-service",
+            "product-service",
+            "inventory-service",
             "order-service",
             "payment-service",
-            "inventory-service",
+            "api-gateway",
             "notification-service",
             "analytics-service"
         ]
-        self.service_generators = {name: ServiceGenerator(name) for name in self.services}
+        
+        # Initialize service generators with appropriate baselines
+        self.service_generators = {
+            "api-gateway": ServiceGenerator("api-gateway", 0.4, 0.3),
+            "user-service": ServiceGenerator("user-service", 0.3, 0.4),
+            "product-service": ServiceGenerator("product-service", 0.3, 0.5),
+            "order-service": ServiceGenerator("order-service", 0.35, 0.45),
+            "payment-service": ServiceGenerator("payment-service", 0.4, 0.35),
+            "inventory-service": ServiceGenerator("inventory-service", 0.3, 0.6),
+            "notification-service": ServiceGenerator("notification-service", 0.2, 0.3),
+            "analytics-service": ServiceGenerator("analytics-service", 0.5, 0.7),
+            "database": ServiceGenerator("database", 0.6, 0.8),
+            "cache": ServiceGenerator("cache", 0.4, 0.9),
+            "payment-processor": ServiceGenerator("payment-processor", 0.5, 0.4)
+        }
+        
         self.incident_simulator = IncidentSimulator()
         self.incident_probability = 0.1  # 10% chance of an incident per cycle
-        self.config_change_probability = 0.05  # 5% chance of config change
-        self.feature_flag_probability = 0.03  # 3% chance of feature flag change
-        self.cloud_event_probability = 0.02  # 2% chance of cloud event
+        self.config_change_probability = 0.05
+        self.feature_flag_probability = 0.03
+        self.cloud_event_probability = 0.02
         self.current_incident = None
         self.last_config_change = {}
         self.active_feature_flags = {}
         self.cloud_events = []
-    
-    async def run_simulation(self, duration_minutes: int = 30):
-        """Run the simulation for the specified duration."""
-        print("🚀 Starting Dependency Ops Sentinel Simulation")
-        print("=" * 60)
-        print("Services being monitored:")
-        for service in self.services:
-            print(f"- {service}")
-        print("\nPress Ctrl+C to stop the simulation\n")
+        self.metrics_history = {service: [] for service in self.services}
+
+    async def _update_dependency_health(self):
+        """Update health status of all service dependencies."""
+        for service_name, generator in self.service_generators.items():
+            # Get current health of this service
+            current_health = 1.0  # Default to healthy
+            
+            if self.metrics_history[service_name]:
+                latest_metrics = self.metrics_history[service_name][-1]
+                # Calculate health score (1.0 = healthy, 0.0 = unhealthy)
+                error_health = 1.0 - min(1.0, latest_metrics['error_rate'] * 2)  # 50% error rate = 0 health
+                cpu_health = 1.0 if latest_metrics['cpu_usage'] < 0.9 else 0.5
+                memory_health = 1.0 if latest_metrics['memory_usage'] < 0.9 else 0.5
+                current_health = (error_health + cpu_health + memory_health) / 3
+            
+            # Update all services that depend on this one
+            for dependent_name, dependent in self.service_generators.items():
+                if service_name in dependent.dependencies:
+                    dependent.update_dependency_health(service_name, current_health)
+
+    async def _simulation_cycle(self):
+        """Run one cycle of the simulation."""
+        timestamp = datetime.utcnow()
+        all_metrics = {}
         
-        start_time = datetime.utcnow()
-        end_time = start_time + timedelta(minutes=duration_minutes)
+        # Update dependency health first
+        await self._update_dependency_health()
         
-        try:
-            while datetime.utcnow() < end_time:
-                await self._simulation_cycle()
-                await asyncio.sleep(2)  # 2-second cycle
-                
-        except KeyboardInterrupt:
-            print("\nSimulation stopped by user")
+        # Generate metrics for all services in dependency order
+        for service_name in self.services:
+            generator = self.service_generators[service_name]
+            metrics = generator.generate_metrics(timestamp)
+            
+            # Apply any active incident effects
+            if self.incident_simulator.current_incident:
+                if service_name == self.incident_simulator.current_incident["service"]:
+                    metrics = self.incident_simulator.update_metrics(metrics)
+            
+            all_metrics[service_name] = metrics
+            self.metrics_history[service_name].append(metrics)
+            
+            # Keep history size manageable
+            if len(self.metrics_history[service_name]) > 100:
+                self.metrics_history[service_name].pop(0)
         
-        print("\n✅ Simulation completed")
-    
+        # Handle config changes, feature flags, and cloud events
+        await self._handle_system_events()
+        
+        # Update the display
+        self._update_display(all_metrics, timestamp)
+        
+        # Check for new incidents
+        if (random.random() < self.incident_probability and 
+            not self.incident_simulator.current_incident):
+            incident = self.incident_simulator.trigger_incident(self.services)
+            self._print_incident_alert(incident)
+        
+        # Small delay to prevent UI flicker
+        await asyncio.sleep(2)
+
+    def _update_display(self, all_metrics, timestamp):
+        """Update the console display with current status."""
+        # Clear screen and move cursor to top
+        print("\033[H\033[J", end="")
+        
+        # Print header
+        print(f"🕒 {timestamp.strftime('%Y-%m-%d %H:%M:%S')} | ", end="")
+        if self.incident_simulator.current_incident:
+            incident = self.incident_simulator.current_incident
+            time_left = (self.incident_simulator.incident_end_time - datetime.utcnow()).total_seconds()
+            print(f"🚨 ACTIVE INCIDENT: {incident['description']} (ends in {int(time_left)}s)")
+        else:
+            print("✅ All systems normal")
+        
+        print("-" * 100)
+        print("SERVICE           | CPU   | MEM   | LATENCY | ERR RATE | PODS | STATUS | DEPENDENCIES")
+        print("-" * 100)
+        
+        # Print status for each service
+        for service_name in self.services:
+            metrics = all_metrics[service_name]
+            self._print_service_status(metrics)
+        
+        print("\n" + "=" * 100)
+        print("LEGEND: ", end="")
+        print("🟢 Healthy  ", end="")
+        print("🟡 Warning  ", end="")
+        print("🔴 Critical  ", end="")
+        print("⚪ Not Responding")
+        print("=" * 100)
+
+    def _print_service_status(self, metrics: Dict):
+        """Print the status of a service with color coding and dependency info."""
+        service = metrics["service"].ljust(15)
+        cpu = f"{metrics['cpu_usage']*100:.1f}%".rjust(5)
+        mem = f"{metrics['memory_usage']*100:.1f}%".rjust(5)
+        latency = f"{metrics['latency_ms']:.0f}ms".rjust(7)
+        error_rate = f"{metrics['error_rate']*100:.1f}%".rjust(7)
+        pods = str(metrics['pod_count']).rjust(4)
+        
+        # Format dependencies
+        deps = ", ".join(metrics.get('dependencies', []))
+        if len(deps) > 20:
+            deps = deps[:17] + "..."
+        
+        # Determine status and color
+        if metrics['error_rate'] > 0.3 or metrics.get('dependency_impact', 1.0) < 0.3:
+            status = "🔴"  # Critical
+        elif (metrics['error_rate'] > 0.1 or 
+              metrics['cpu_usage'] > 0.8 or 
+              metrics['memory_usage'] > 0.8 or
+              metrics.get('dependency_impact', 1.0) < 0.7):
+            status = "🟠"  # Warning
+        elif metrics['latency_ms'] > 200:
+            status = "🟡"  # Latency warning
+        else:
+            status = "🟢"  # Healthy
+        
+        print(f"{service} | {cpu} | {mem} | {latency} | {error_rate} | {pods}  | {status}    | {deps}")
+
+    async def _handle_system_events(self):
+        """Handle config changes, feature flags, and cloud events."""
+        # Simulate config changes
+        if random.random() < self.config_change_probability:
+            service = random.choice(self.services)
+            change = self.incident_simulator.config_generator.generate_config_change(service)
+            self.last_config_change[service] = change
+            self._print_event("config", 
+                           f"{service}: {change['config_key']} changed from {change['old_value']} to {change['new_value']}", 
+                           "yellow")
+        
+        # Simulate feature flag changes
+        if random.random() < self.feature_flag_probability:
+            service = random.choice(self.services)
+            flag_change = self.incident_simulator.config_generator.toggle_feature_flag(service)
+            self.active_feature_flags[(service, flag_change['flag'])] = flag_change['enabled']
+            status = "enabled" if flag_change['enabled'] else "disabled"
+            self._print_event("feature", 
+                           f"{service}: {flag_change['flag']} {status}", 
+                           "blue")
+        
+        # Simulate cloud events
+        if random.random() < self.cloud_event_probability:
+            cloud_event = self.incident_simulator.cloud_generator.generate_cloud_event()
+            self.cloud_events.append(cloud_event)
+            self._print_event("cloud", 
+                           f"{cloud_event['event_type']} in {cloud_event['region']} ({cloud_event['severity']})", 
+                           "red" if cloud_event['severity'] == 'critical' else "yellow")
+
     def _print_event(self, event_type: str, message: str, color: str = "white"):
         """Print an event message with color coding."""
         colors = {
@@ -317,137 +513,15 @@ class DOSSimulation:
         timestamp = datetime.utcnow().strftime("%H:%M:%S")
         print(f"{colors.get(color, '')}[{timestamp}] {event_type.upper()}: {message}{colors['reset']}")
 
-    async def _simulation_cycle(self):
-        """Run one cycle of the simulation."""
-        timestamp = datetime.utcnow()
-        
-        # Generate metrics for all services
-        metrics = {}
-        for service in self.services:
-            metrics[service] = self.service_generators[service].generate_metrics(timestamp)
-            
-            # Apply any active incident effects
-            if self.current_incident and self.current_incident["service"] == service:
-                metrics[service] = self.incident_simulator.update_metrics(metrics[service])
-            
-            # Simulate config changes
-            if random.random() < self.config_change_probability:
-                change = self.incident_simulator.config_generator.generate_config_change(service)
-                self.last_config_change[service] = change
-                self._print_event("config", 
-                               f"{service}: {change['config_key']} changed from {change['old_value']} to {change['new_value']}", 
-                               "yellow")
-                    
-            # Simulate feature flag changes
-            if random.random() < self.feature_flag_probability:
-                flag_change = self.incident_simulator.config_generator.toggle_feature_flag(service)
-                self.active_feature_flags[(service, flag_change['flag'])] = flag_change['enabled']
-                status = "enabled" if flag_change['enabled'] else "disabled"
-                self._print_event("feature", 
-                               f"{service}: {flag_change['flag']} {status}", 
-                               "blue")
-        
-        # Simulate cloud events
-        if random.random() < self.cloud_event_probability:
-            cloud_event = self.incident_simulator.cloud_generator.generate_cloud_event()
-            self.cloud_events.append(cloud_event)
-            self._print_event("cloud", 
-                           f"{cloud_event['event_type']} in {cloud_event['region']} ({cloud_event['severity']})", 
-                           "red" if cloud_event['severity'] == 'critical' else "yellow")
-        
-        # Print service status
-        self._print_service_status(metrics)
-        
-        # Clear the screen for the next update
-        print("\033[H\033[J", end="")  # ANSI escape codes to clear screen
-        
-        # Print current time and incident status
-        print(f"🕒 {current_time.strftime('%Y-%m-%d %H:%M:%S')} | ", end="")
-        if self.incident_simulator.current_incident:
-            incident = self.incident_simulator.current_incident
-            time_left = (self.incident_simulator.incident_end_time - current_time).total_seconds()
-            print(f"🚨 ACTIVE INCIDENT: {incident['description']} (ends in {int(time_left)}s)")
-        else:
-            print("✅ All systems normal")
-        
-        print("-" * 60)
-        print("SERVICE           | CPU   | MEM   | LATENCY | ERR RATE | PODS | STATUS")
-        print("-" * 60)
-    
-    def _print_service_status(self, metrics: Dict):
-        """Print the status of a service with color coding."""
-        service = metrics["service"].ljust(15)
-        cpu = f"{metrics['cpu_usage']*100:.1f}%".rjust(5)
-        mem = f"{metrics['memory_usage']*100:.1f}%".rjust(5)
-        latency = f"{metrics['latency_ms']:.0f}ms".rjust(7)
-        error_rate = f"{metrics['error_rate']*100:.1f}%".rjust(7)
-        pods = str(metrics['pod_count']).rjust(4)
-        
-        # Determine status and color
-        status = "✅"
-        if metrics['error_rate'] > 0.1:
-            status = "🔴"
-        elif metrics['cpu_usage'] > 0.8 or metrics['memory_usage'] > 0.8:
-            status = "🟠"
-        elif metrics['latency_ms'] > 200:
-            status = "🟡"
-        
-        print(f"{service} | {cpu} | {mem} | {latency} | {error_rate} | {pods}  | {status}")
-    
     def _print_incident_alert(self, incident: Dict):
         """Print an alert for a new incident."""
         print("\n" + "!" * 60)
         print(f"🚨 INCIDENT DETECTED: {incident['description']}")
         print(f"   Type: {incident['type']}")
         print(f"   Severity: {incident['severity'].upper()}")
-        print(f"   Start Time: {incident['start_time']}")
+        print(f"   Service: {incident['service']}")
         print(f"   Duration: {incident['duration_seconds']} seconds")
         print("!" * 60 + "\n")
-        
-        # Simulate DOS detection and response
-        print("🔍 Dependency Ops Sentinel Analysis:")
-        if incident["type"] == "cpu_spike":
-            print("   - High CPU usage detected")
-            print("   - Possible causes: Infinite loop, sudden traffic spike, or resource leak")
-            print("   ✅ Recommended actions:")
-            print("      * Scale up the service")
-            print("      * Check for infinite loops")
-            print("      * Review recent deployments")
-            
-        elif incident["type"] == "memory_leak":
-            print("   - Memory leak detected")
-            print("   - Possible causes: Unreleased resources, cache issues")
-            print("   ✅ Recommended actions:")
-            print("      * Restart affected pods")
-            print("      * Check for memory leaks in recent code changes")
-            print("      * Increase memory limits if needed")
-            
-        elif incident["type"] == "network_latency":
-            print("   - Network latency increased")
-            print("   - Possible causes: Network congestion, DNS issues, or service dependencies")
-            print("   ✅ Recommended actions:")
-            print("      * Check network connectivity between services")
-            print("      * Verify DNS resolution")
-            print("      * Review service dependencies")
-            
-        elif incident["type"] == "error_rate_increase":
-            print("   - Error rate increased")
-            print("   - Possible causes: Bug in recent deployment, dependency failure")
-            print("   ✅ Recommended actions:")
-            print("      * Rollback recent changes")
-            print("      * Check logs for error patterns")
-            print("      * Verify external dependencies")
-            
-        elif incident["type"] == "cascading_failure":
-            print("   - Cascading failure detected")
-            print("   - Possible causes: Service dependency chain failure, circuit breaker tripped")
-            print("   🚨 IMMEDIATE ACTION REQUIRED:")
-            print("      * Isolate failing service")
-            print("      * Implement circuit breaking")
-            print("      * Scale up dependent services")
-            print("      * Rollback recent changes")
-        
-        print("\n📊 Mitigation in progress...\n")
 
 # Add the update_metrics method to IncidentSimulator
 setattr(IncidentSimulator, 'update_metrics', IncidentSimulator.update_incident)
@@ -458,76 +532,156 @@ async def main():
     await simulation.run_simulation(duration_minutes=15)  # Run for 15 minutes
 
 class TestScenarios:
-    """Predefined test scenarios for the simulation."""
+    """Predefined test scenarios for the simulation with dependency awareness."""
     
     @staticmethod
     async def rolling_update_scenario(simulation):
         """Simulate a rolling update with potential issues."""
-        print("\n🚀 Starting Rolling Update Scenario")
-        print("1. Starting canary deployment of user-service v2.0.0")
+        print("🔄 Starting Rolling Update Scenario")
+        print("1. Deploying new version of order-service...")
         
-        # Simulate canary deployment
-        simulation.config_generator.generate_config_change("user-service")
+        # Get the order service and its dependencies
+        order_service = simulation.service_generators["order-service"]
+        dependencies = order_service.dependencies
+        
+        # Simulate deployment start
+        for dep in dependencies:
+            simulation.service_generators[dep].update_dependency_health("order-service", 0.5)  # Partial degradation
+        
         await asyncio.sleep(5)
+        print("2. New version deployed, monitoring...")
         
-        # Introduce a configuration issue
-        print("2. Introducing configuration mismatch...")
-        simulation.incident_simulator.trigger_incident(["user-service"])
-        simulation.incident_simulator.current_incident["type"] = "config_mismatch"
-        await asyncio.sleep(10)
+        # Simulate potential issues
+        if random.random() > 0.3:  # 70% success rate
+            print("✅ Update successful")
+            for dep in dependencies:
+                simulation.service_generators[dep].update_dependency_health("order-service", 1.0)
+        else:
+            print("❌ Update failed, rolling back...")
+            # Simulate rollback impact
+            for dep in dependencies:
+                simulation.service_generators[dep].update_dependency_health("order-service", 0.3)
+            await asyncio.sleep(3)
+            print("✅ Rollback complete")
         
-        # Simulate rollback
-        print("3. Rolling back due to issues...")
-        simulation.config_generator.generate_config_change("user-service")
-        simulation.incident_simulator.current_incident = None
-        print("✅ Rolling Update Scenario Complete\n")
+        print("📊 Final status:")
+        for dep in dependencies:
+            dep_health = simulation.service_generators[dep].dependency_health.get("order-service", 1.0)
+            print(f"   - {dep}: {'✅' if dep_health > 0.8 else '⚠️' if dep_health > 0.5 else '❌'}")
     
     @staticmethod
     async def feature_rollout_scenario(simulation):
         """Simulate a feature flag rollout with monitoring."""
-        print("\n🚀 Starting Feature Rollout Scenario")
-        print("1. Enabling new checkout flow for 10% of users")
+        print("🚩 Starting Feature Rollout Scenario")
+        target_service = "payment-service"
+        print(f"1. Enabling new payment processing in {target_service}...")
         
-        # Enable feature flag for a percentage of users
-        simulation.config_generator.toggle_feature_flag("checkout-service")
+        # Get the service and its dependencies
+        service = simulation.service_generators[target_service]
+        
+        # Simulate canary deployment
+        print("2. Starting canary deployment (10% traffic)...")
+        service.update_dependency_health("feature-rollout", 0.9)  # 10% error rate for canary
+        
         await asyncio.sleep(5)
+        print("3. Monitoring metrics...")
         
-        # Simulate increased load
-        print("2. Simulating increased traffic...")
-        simulation.incident_simulator.trigger_incident(["checkout-service"])
-        simulation.incident_simulator.current_incident["type"] = "high_traffic"
-        await asyncio.sleep(8)
-        
-        # Auto-scale and complete rollout
-        print("3. Auto-scaling and completing rollout")
-        simulation.incident_simulator.current_incident = None
-        print("✅ Feature Rollout Scenario Complete\n")
+        # Check metrics to decide full rollout
+        metrics = service.last_metrics
+        if metrics and metrics.get('error_rate', 0) < 0.05:  # Less than 5% error rate
+            print("✅ Canary successful, rolling out to 100%")
+            service.update_dependency_health("feature-rollout", 1.0)
+        else:
+            print("⚠️ Issues detected, rolling back canary")
+            service.update_dependency_health("feature-rollout", 0.0)  # Disable feature
+            await asyncio.sleep(2)
+            print("✅ Rollback complete")
     
     @staticmethod
     async def cloud_outage_scenario(simulation):
         """Simulate a cloud region outage and failover."""
-        print("\n🚀 Starting Cloud Outage Scenario")
-        print("1. Simulating us-east-1 region outage")
+        print("☁️ Starting Cloud Outage Scenario")
+        affected_region = "us-east-1"
+        print(f"1. Simulating network partition in {affected_region}...")
         
-        # Trigger cloud event
-        outage = {
-            "type": "cloud_event",
-            "event_type": "region_outage",
-            "region": "us-east-1",
-            "severity": "critical",
-            "timestamp": datetime.utcnow().isoformat(),
-            "description": "Network connectivity issues in us-east-1"
-        }
-        simulation.cloud_events.append(outage)
+        # Find services in the affected region
+        affected_services = [
+            "api-gateway",
+            "user-service",
+            "order-service"
+        ]
         
-        # Simulate failover
+        # Simulate outage impact
+        for svc in affected_services:
+            if svc in simulation.service_generators:
+                # Severely degrade dependent services
+                simulation.service_generators[svc].update_dependency_health("region-outage", 0.1)
+        
         await asyncio.sleep(5)
-        print("2. Initiating failover to us-west-2")
+        print("2. Failover in progress...")
+        
+        # Simulate failover to another region
+        for svc in affected_services:
+            if svc in simulation.service_generators:
+                # Gradually recover
+                simulation.service_generators[svc].update_dependency_health("region-outage", 0.5)
+        
+        await asyncio.sleep(5)
+        print("3. us-east-1 region restored")
+        
+        # Restore full health
+        for svc in affected_services:
+            if svc in simulation.service_generators:
+                simulation.service_generators[svc].update_dependency_health("region-outage", 1.0)
+        
+        print("✅ Cloud Outage Scenario Complete")
+        print("   Affected services:", ", ".join(affected_services))
+    
+    @staticmethod
+    async def cascading_failure_scenario(simulation):
+        """Simulate a cascading failure scenario."""
+        print("🌊 Starting Cascading Failure Scenario")
+        print("1. Database performance degradation detected...")
+        
+        # Start with database issues
+        db = simulation.service_generators.get("database")
+        if db:
+            db.update_dependency_health("performance-issue", 0.3)  # 70% degradation
+        
+        await asyncio.sleep(3)
+        print("2. Impact spreading to dependent services...")
+        
+        # Impact direct dependents
+        for svc in ["user-service", "product-service", "inventory-service"]:
+            if svc in simulation.service_generators:
+                simulation.service_generators[svc].update_dependency_health("database", 0.4)
+        
+        await asyncio.sleep(3)
+        print("3. Cascading to higher-level services...")
+        
+        # Impact services that depend on the first level
+        for svc in ["api-gateway", "order-service"]:
+            if svc in simulation.service_generators:
+                simulation.service_generators[svc].update_dependency_health("downstream", 0.5)
+        
+        await asyncio.sleep(3)
+        print("4. Recovery process initiated...")
         
         # Simulate recovery
-        await asyncio.sleep(10)
-        print("3. us-east-1 region restored")
-        print("✅ Cloud Outage Scenario Complete\n")
+        if db:
+            db.update_dependency_health("performance-issue", 1.0)  # Fix database
+        
+        await asyncio.sleep(2)
+        print("5. Services recovering...")
+        
+        # Recover services
+        for svc in simulation.service_generators.values():
+            for dep in ["performance-issue", "database", "downstream"]:
+                if dep in svc.dependency_health:
+                    svc.update_dependency_health(dep, 1.0)
+        
+        print("✅ Cascading Failure Scenario Complete")
+        print("   Recovery process completed successfully")
 
 async def run_scenario(scenario_name: str):
     """Run a specific test scenario."""
