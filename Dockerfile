@@ -22,6 +22,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy project
 COPY . .
 
+# Install the package
+RUN pip install -e .
+
 # Create necessary directories
 RUN mkdir -p /app/logs /app/data /app/models
 
