@@ -1,0 +1,78 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+Dependency Ops Sentinel (DOS) — a dependency monitoring and incident-response system combining graph neural networks, temporal models, and causal inference for anomaly detection, root cause analysis, and automated remediation across distributed services. Python 3.9+, packaged as `dos` using a `src/` layout.
+
+## Environment Setup
+
+The package uses a `src/` layout, so it **must be installed in editable mode** before `import dos` resolves or the API/scripts can run:
+
+```bash
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+pip install -e .
+```
+
+Dependency files are split by purpose and not unified: `requirements.txt` (runtime), `requirements-dev.txt` (test/lint/docs), `requirements-modeling.txt` (the experimental `src/dos/modeling` training stack — torch vision/audio, mlflow, tensorboard). `pyproject.toml` mirrors these as extras (`.[dev]`, `.[modeling]`, `.[docs]`).
+
+## Common Commands
+
+```bash
+# Run the API server (serves dashboard at / and exposes /ws/metrics)
+python -m uvicorn dos.api.app:app --reload
+
+# Drive the live dashboard with mock metrics (API server must already be running)
+python monitor_simulation.py --duration 10
+
+# Tests — pytest config in pyproject.toml already adds -v and coverage (--cov=src)
+pytest                                   # full suite
+pytest tests/test_analyzer.py            # single file
+pytest tests/test_analyzer.py::TestX::test_y   # single test
+
+# Lint / format / type-check (line length is 100, isort uses the black profile)
+black src tests
+isort src tests
+flake8 src tests
+mypy src
+
+# Docker stack (app + redis + prometheus + grafana)
+docker-compose up
+```
+
+`run_dashboard.py` and `start_dashboard.sh` launch the API server **and** `simulations/web_simulation.py` together — note these use the richer simulation under `simulations/`, not the standalone `monitor_simulation.py` at the repo root.
+
+## Architecture
+
+There are **two largely independent data paths**; do not conflate them.
+
+### 1. Live dashboard / demo path (no ML)
+`monitor_simulation.py` (or `simulations/web_simulation.py`) generates synthetic per-service metrics and `POST`s them to the API's `/broadcast` endpoint. `app.py`'s `ConnectionManager` fans them out over the `/ws/metrics` WebSocket to the browser dashboard. This path is pure simulation — it never touches the ML models. Health classification (healthy/degraded/critical) is done client-side in JavaScript by simple metric thresholds.
+
+There are **two separate dashboard frontends** that drift independently: the standalone `dashboard.html` file (opened directly in a browser) and an inline HTML string returned by the `GET /` route in [src/dos/api/app.py](src/dos/api/app.py). Changes to one do not propagate to the other.
+
+### 2. ML analysis path
+The core engine lives in a single module, [src/dos/core/analyzer.py](src/dos/core/analyzer.py), which bundles four cooperating pieces that map to numbered algorithms from the research paper (`Paper` in the repo root):
+
+- **`DependencyGraphAnalyzer`** (Algorithm 1) — the orchestrator, an `nn.Module`. Maintains a sliding `metrics_buffer`, computes a temporal score and a graph score, and blends them as `alpha * temporal + (1 - alpha) * graph` (default `alpha=0.7`). Uses either standard `GATv2Conv` or `SpecializedGATv2` depending on `use_specialized_gat`.
+- **`TemporalAnalyzer`** — bidirectional LSTM + multi-head self-attention producing the temporal score.
+- **`PCAlgorithm`** (Algorithm 2 support) — causal discovery via conditional-independence tests, constrained by the known dependency adjacency matrix, used in root cause scoring.
+- **`RemediationManager`** (Algorithm 3) — guarded remediation with precondition checks, verify-with-timeout, and rollback/snapshot restore.
+
+`SpecializedGATv2` ([src/dos/core/graph_models.py](src/dos/core/graph_models.py)) uses four parallel attention heads specialized for performance / error-propagation / resource-contention / traffic dependency types. `ImpactAnalyzer` (also in `analyzer.py`) maps anomaly scores to severity tiers and generates remediation recommendations.
+
+**Important:** the `POST /analyze` endpoint in `app.py` currently returns **hardcoded mock scores** (`anomaly_score = 0.85`) and does not yet run the analyzer — wiring real inference through `DependencyGraphAnalyzer.forward()` is unfinished. Treat `/analyze` as a stub when reasoning about behavior.
+
+### Supporting subsystems
+- **Config** ([src/dos/config.py](src/dos/config.py)) — Pydantic models loaded from `config.yaml` then **overridden by environment variables** (env always wins; see `_override_with_env_vars`, e.g. `APP_PORT`, `K8S_ENABLED`, `CLOUD_PROVIDER`). Access via the cached `get_config()` singleton; `reload_config()` rebuilds it. The analyzer's shape (`num_nodes`, `input_dim`, `hidden_dim`, `window_size`) comes from `config.ml_models.analyzer`.
+- **Ingestion** ([src/dos/ingestion/](src/dos/ingestion/)) — `DataIngestor` ABC with `KubernetesIngestor` / cloud-metrics subclasses, coordinated by `DataIngestionManager`. Current fetchers return **mock data**, not live cluster/cloud reads.
+- **Alerting** ([src/dos/core/alerting/](src/dos/core/alerting/)) — `AlertManager` with fingerprint-based dedup and time-window suppression, plus `EmailNotifier`/`SlackNotifier`/`PagerDutyNotifier` (only email is fully implemented). Notifiers are registered in `app.py` from `SMTP_*` env vars at startup.
+- **Modeling** ([src/dos/modeling/](src/dos/modeling/)) — a **separate, experimental** training stack (LSTM autoencoder, TCN, transformer) with its own `ModelTrainer` (TensorBoard logging, Adam/MSE), distributed DDP support, and dataset utilities. Independent of the live `core/analyzer.py` inference path. See `examples/modeling/train_example.py`.
+
+## Conventions
+
+- Line length **100** across black, isort (black profile), and the codebase generally.
+- The model-facing code mixes `torch`/`torch_geometric` tensors with `numpy`/`networkx` for causal graph work — root cause analysis converts the metrics buffer to numpy and the edge index to an adjacency matrix.
+- Mock/stub seams are deliberate (`/analyze`, ingestion fetchers, `RemediationManager._save_state`); when extending, replace the stub rather than wrapping it.
