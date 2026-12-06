@@ -99,7 +99,10 @@ python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 pip install -e .
 
-# 3. Start the dashboard
+# 3. (Optional) Create a local config — built-in defaults are used if it's missing
+cp config.example.yaml config.yaml
+
+# 4. Start the dashboard
 python -m uvicorn dos.api.app:app --reload
 open dashboard.html
 python monitor_simulation.py --duration 10
