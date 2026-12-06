@@ -556,9 +556,7 @@ pytest tests/test_analyzer.py -v
 ### 4. Deploy to Production
 
 See deployment guides:
-- [Kubernetes Deployment](docs/deployment/kubernetes.md)
-- [AWS EKS](docs/deployment/aws-eks.md)
-- [Docker Compose](docs/deployment/docker-compose.md)
+- [Docker Compose](DOCKER_DEPLOYMENT_GUIDE.md) (Kubernetes manifests are not included yet)
 
 ---
 
@@ -566,8 +564,8 @@ See deployment guides:
 
 - **Full Documentation**: [README.md](README.md)
 - **API Reference**: http://localhost:8000/docs (when running)
-- **Configuration Guide**: [config.example.yaml](config.example.yaml)
-- **Examples**: [examples/](examples/)
+- **Configuration Guide**: [config.example.yaml](../config.example.yaml)
+- **Examples**: [examples/](../examples/)
 - **GitHub Issues**: https://github.com/learningdebunked/Dependency-OPS-Sentinel/issues
 
 ---

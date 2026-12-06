@@ -12,6 +12,10 @@ import os
 import requests
 from pathlib import Path
 
+# Run everything from the repository root so relative paths resolve
+REPO_ROOT = Path(__file__).resolve().parent.parent
+os.chdir(REPO_ROOT)
+
 
 def check_dependencies():
     """Check if required packages are installed."""

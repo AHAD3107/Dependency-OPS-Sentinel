@@ -25,7 +25,7 @@ Dependency files are split by purpose and not unified: `requirements.txt` (runti
 python -m uvicorn dos.api.app:app --reload
 
 # Drive the live dashboard with mock metrics (API server must already be running)
-python monitor_simulation.py --duration 10
+python simulations/monitor_simulation.py --duration 10
 
 # Tests — pytest config in pyproject.toml already adds -v and coverage (--cov=src)
 pytest                                   # full suite
@@ -42,19 +42,19 @@ mypy src
 docker-compose up
 ```
 
-`run_dashboard.py` and `start_dashboard.sh` launch the API server **and** `simulations/web_simulation.py` together — note these use the richer simulation under `simulations/`, not the standalone `monitor_simulation.py` at the repo root.
+`scripts/run_dashboard.py` and `scripts/start_dashboard.sh` launch the API server **and** `simulations/web_simulation.py` together — note these use the richer `web_simulation.py`, not the lighter standalone `simulations/monitor_simulation.py`.
 
 ## Architecture
 
 There are **two largely independent data paths**; do not conflate them.
 
 ### 1. Live dashboard / demo path (no ML)
-`monitor_simulation.py` (or `simulations/web_simulation.py`) generates synthetic per-service metrics and `POST`s them to the API's `/broadcast` endpoint. `app.py`'s `ConnectionManager` fans them out over the `/ws/metrics` WebSocket to the browser dashboard. This path is pure simulation — it never touches the ML models. Health classification (healthy/degraded/critical) is done client-side in JavaScript by simple metric thresholds.
+`simulations/monitor_simulation.py` (or `simulations/web_simulation.py`) generates synthetic per-service metrics and `POST`s them to the API's `/broadcast` endpoint. `app.py`'s `ConnectionManager` fans them out over the `/ws/metrics` WebSocket to the browser dashboard. This path is pure simulation — it never touches the ML models. Health classification (healthy/degraded/critical) is done client-side in JavaScript by simple metric thresholds.
 
-There are **two separate dashboard frontends** that drift independently: the standalone `dashboard.html` file (opened directly in a browser) and an inline HTML string returned by the `GET /` route in [src/dos/api/app.py](src/dos/api/app.py). Changes to one do not propagate to the other.
+The dashboard pages live in `web/`: `GET /` serves `web/dashboard.html` and `GET /performance` serves `web/performance_dashboard.html` (see [src/dos/api/app.py](src/dos/api/app.py)). Both connect to `/ws/metrics` on the host they were loaded from, falling back to `localhost:8000` when opened as files.
 
 ### 2. ML analysis path
-The core engine lives in a single module, [src/dos/core/analyzer.py](src/dos/core/analyzer.py), which bundles four cooperating pieces that map to numbered algorithms from the research paper (`Paper` in the repo root):
+The core engine lives in a single module, [src/dos/core/analyzer.py](src/dos/core/analyzer.py), which bundles four cooperating pieces that map to numbered algorithms from the research paper (`paper/paper.tex`):
 
 - **`DependencyGraphAnalyzer`** (Algorithm 1) — the orchestrator, an `nn.Module`. Maintains a sliding `metrics_buffer`, computes a temporal score and a graph score, and blends them as `alpha * temporal + (1 - alpha) * graph` (default `alpha=0.7`). Uses either standard `GATv2Conv` or `SpecializedGATv2` depending on `use_specialized_gat`.
 - **`TemporalAnalyzer`** — bidirectional LSTM + multi-head self-attention producing the temporal score.
@@ -76,3 +76,10 @@ The core engine lives in a single module, [src/dos/core/analyzer.py](src/dos/cor
 - Line length **100** across black, isort (black profile), and the codebase generally.
 - The model-facing code mixes `torch`/`torch_geometric` tensors with `numpy`/`networkx` for causal graph work — root cause analysis converts the metrics buffer to numpy and the edge index to an adjacency matrix.
 - Mock/stub seams are deliberate (`/analyze`, ingestion fetchers, `RemediationManager._save_state`); when extending, replace the stub rather than wrapping it.
+
+## Repository layout
+
+- `web/` — dashboard HTML served by the API
+- `scripts/` — launchers (`run_dashboard.py`, `start_dashboard.sh`) and `generate_visualizations.py` (writes to `docs/images/`)
+- `paper/` — `paper.tex`, `generate_figures.py` and its output in `paper/figures/`
+- `docs/` — documentation; `docs/README.md` is the index, images in `docs/images/`

@@ -72,3 +72,8 @@ Thumbs.db
 
 # Generated visualization outputs (recreate with generate_visualizations.py)
 interactive_service_health.html
+
+# Generated outputs written to the repo root by scripts (e.g. simulations/analyze_case_study.py)
+/*.png
+/*.csv
+/*.html

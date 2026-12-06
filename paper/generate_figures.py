@@ -23,7 +23,7 @@ from pathlib import Path
 # ============================================================================
 
 # Output directories
-OUTPUT_BASE = Path("paper_visualizations")
+OUTPUT_BASE = Path(__file__).resolve().parent / "figures"
 OUTPUT_DIRS = {
     'png': OUTPUT_BASE / 'png',
     'pdf': OUTPUT_BASE / 'pdf',
@@ -648,10 +648,10 @@ def main():
 
         print("\n" + "="*70)
         print("Next Steps:")
-        print("  1. Review all figures in the 'paper_visualizations/' directory")
+        print("  1. Review all figures in the 'paper/figures/' directory")
         print("  2. Use PNG files (300 DPI) for paper submission")
         print("  3. Use PDF/SVG files for presentations")
-        print("  4. See PAPER_FIGURES_GUIDE.md for LaTeX integration")
+        print("  4. See docs/PAPER_FIGURES_GUIDE.md for LaTeX integration")
         print("="*70 + "\n")
 
     except Exception as e:
