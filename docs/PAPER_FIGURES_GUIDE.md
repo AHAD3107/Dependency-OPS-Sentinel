@@ -27,7 +27,7 @@ This guide provides complete documentation for the 11 publication-quality figure
 ### Directory Structure
 
 ```
-paper_visualizations/
+paper/figures/
 ├── png/              # 300 DPI PNG files (use for paper submission)
 ├── pdf/              # Vector PDF files (use for presentations)
 ├── svg/              # Scalable SVG files (use for web/editing)
@@ -200,7 +200,7 @@ paper_visualizations/
 ```latex
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=\columnwidth]{paper_visualizations/png/figure_1_incident_types.png}
+    \includegraphics[width=\columnwidth]{figures/png/figure_1_incident_types.png}
     \caption{Distribution of operational incident types across severity levels in production environments.}
     \label{fig:incident_types}
 \end{figure}
@@ -211,7 +211,7 @@ paper_visualizations/
 ```latex
 \begin{figure*}[htbp]
     \centering
-    \includegraphics[width=\textwidth]{paper_visualizations/png/figure_3a_performance_bars.png}
+    \includegraphics[width=\textwidth]{figures/png/figure_3a_performance_bars.png}
     \caption{Comparative performance evaluation: DOS vs. traditional monitoring approaches.}
     \label{fig:performance}
 \end{figure*}
@@ -223,13 +223,13 @@ paper_visualizations/
 \begin{figure}[htbp]
     \centering
     \begin{subfigure}{0.48\columnwidth}
-        \includegraphics[width=\textwidth]{paper_visualizations/png/figure_6a_rca_cumulative.png}
+        \includegraphics[width=\textwidth]{figures/png/figure_6a_rca_cumulative.png}
         \caption{Cumulative accuracy}
         \label{fig:rca_cumulative}
     \end{subfigure}
     \hfill
     \begin{subfigure}{0.48\columnwidth}
-        \includegraphics[width=\textwidth]{paper_visualizations/png/figure_6b_rca_bars.png}
+        \includegraphics[width=\textwidth]{figures/png/figure_6b_rca_bars.png}
         \caption{Metric comparison}
         \label{fig:rca_bars}
     \end{subfigure}
@@ -354,12 +354,12 @@ To regenerate all figures with custom parameters:
 source venv/bin/activate
 
 # Run generation script
-python generate_paper_visualizations.py
+python paper/generate_figures.py
 ```
 
 ### Modifying Colors
 
-Edit the `COLORS` dictionary in `generate_paper_visualizations.py`:
+Edit the `COLORS` dictionary in `paper/generate_figures.py`:
 
 ```python
 COLORS = {
@@ -413,7 +413,7 @@ plt.rcParams['savefig.dpi'] = 600
 **Solution**: You're using PNG in a scalable document. Use PDF format instead:
 
 ```latex
-\includegraphics[width=\columnwidth]{paper_visualizations/pdf/figure_1_incident_types.pdf}
+\includegraphics[width=\columnwidth]{figures/pdf/figure_1_incident_types.pdf}
 ```
 
 ### Issue: Text Too Small in Figure
@@ -445,7 +445,7 @@ brew install pngquant  # macOS
 apt-get install pngquant  # Linux
 
 # Compress PNG files
-pngquant --quality=80-95 paper_visualizations/png/*.png --ext .png --force
+pngquant --quality=80-95 paper/figures/png/*.png --ext .png --force
 ```
 
 ### Issue: LaTeX Cannot Find Figures
@@ -454,7 +454,7 @@ pngquant --quality=80-95 paper_visualizations/png/*.png --ext .png --force
 
 ```latex
 % If .tex is in root and figures in subfolder:
-\graphicspath{{paper_visualizations/png/}}
+\graphicspath{{figures/png/}}
 
 % Then use:
 \includegraphics{figure_1_incident_types.png}
@@ -516,7 +516,7 @@ Before submitting your paper, verify:
 For questions or issues with figure generation:
 
 1. Check the [troubleshooting section](#troubleshooting) above
-2. Review the generation script: `generate_paper_visualizations.py`
+2. Review the generation script: `paper/generate_figures.py`
 3. Open an issue on GitHub: [Dependency-OPS-Sentinel Issues](https://github.com/learningdebunked/Dependency-OPS-Sentinel/issues)
 4. Contact: poreddykapil@ieee.org
 
@@ -540,7 +540,7 @@ For questions or issues with figure generation:
 **Files Ready for Submission**: 33 files (11 PNG + 11 PDF + 11 SVG)
 
 **Next Steps**:
-1. Review figures in `paper_visualizations/png/`
+1. Review figures in `paper/figures/png/`
 2. Integrate into LaTeX using provided templates
 3. Add captions and references
 4. Submit with confidence! 🚀

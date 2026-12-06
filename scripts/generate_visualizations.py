@@ -19,6 +19,11 @@ from datetime import datetime, timedelta
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import json
+from pathlib import Path
+
+# Figures are written to docs/images/ so the documentation picks up regenerated versions
+OUTPUT_DIR = Path(__file__).resolve().parent.parent / "docs" / "images"
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # Set style
 sns.set_style("whitegrid")
@@ -123,7 +128,7 @@ def create_dependency_graph():
     ax.axis('off')
 
     plt.tight_layout()
-    plt.savefig('service_dependency_graph.png', dpi=300, bbox_inches='tight')
+    plt.savefig(OUTPUT_DIR / 'service_dependency_graph.png', dpi=300, bbox_inches='tight')
     print("✓ Saved: service_dependency_graph.png")
     plt.close()
 
@@ -182,7 +187,7 @@ def create_performance_metrics():
     axes[5].axis('off')
 
     plt.tight_layout()
-    plt.savefig('performance_metrics_comparison.png', dpi=300, bbox_inches='tight')
+    plt.savefig(OUTPUT_DIR / 'performance_metrics_comparison.png', dpi=300, bbox_inches='tight')
     print("✓ Saved: performance_metrics_comparison.png")
     plt.close()
 
@@ -268,7 +273,7 @@ def create_incident_timeline():
     ax2.grid(True, alpha=0.3)
 
     plt.tight_layout()
-    plt.savefig('incident_timeline.png', dpi=300, bbox_inches='tight')
+    plt.savefig(OUTPUT_DIR / 'incident_timeline.png', dpi=300, bbox_inches='tight')
     print("✓ Saved: incident_timeline.png")
     plt.close()
 
@@ -282,7 +287,7 @@ def create_realtime_dashboard():
     # Generate time series data
     np.random.seed(42)
     time_points = 100
-    time = pd.date_range(start='2025-10-23 18:00:00', periods=time_points, freq='30S')
+    time = pd.date_range(start='2025-10-23 18:00:00', periods=time_points, freq='30s')
 
     # Generate realistic metrics
     cpu_base = 35
@@ -363,7 +368,7 @@ def create_realtime_dashboard():
         ax.tick_params(axis='x', rotation=45)
 
     plt.tight_layout()
-    plt.savefig('realtime_metrics_dashboard.png', dpi=300, bbox_inches='tight')
+    plt.savefig(OUTPUT_DIR / 'realtime_metrics_dashboard.png', dpi=300, bbox_inches='tight')
     print("✓ Saved: realtime_metrics_dashboard.png")
     plt.close()
 
@@ -450,7 +455,7 @@ def create_alert_statistics():
                f'{int(width)}', ha='left', va='center', fontweight='bold', fontsize=11)
 
     plt.tight_layout()
-    plt.savefig('alert_statistics.png', dpi=300, bbox_inches='tight')
+    plt.savefig(OUTPUT_DIR / 'alert_statistics.png', dpi=300, bbox_inches='tight')
     print("✓ Saved: alert_statistics.png")
     plt.close()
 
@@ -534,7 +539,7 @@ def create_interactive_chart():
     fig.update_yaxes(title_text="Error Rate (%)", row=2, col=2)
 
     # Save as HTML
-    fig.write_html('interactive_service_health.html')
+    fig.write_html(OUTPUT_DIR / 'interactive_service_health.html')
     print("✓ Saved: interactive_service_health.html")
 
 # =============================
@@ -557,7 +562,7 @@ def main():
         print("\n" + "="*60)
         print("  ✓ ALL VISUALIZATIONS GENERATED SUCCESSFULLY!")
         print("="*60)
-        print("\nGenerated files:")
+        print(f"\nGenerated files in {OUTPUT_DIR}:")
         print("  1. service_dependency_graph.png")
         print("  2. performance_metrics_comparison.png")
         print("  3. incident_timeline.png")

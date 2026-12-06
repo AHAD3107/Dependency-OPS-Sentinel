@@ -35,7 +35,7 @@ async def run_with_monitoring(duration_minutes=5, api_url="http://localhost:8000
     print(f"{'='*80}")
     print(f"Duration: {duration_minutes} minutes")
     print(f"Dashboard: {api_url}")
-    print(f"Open dashboard.html in your browser to view live metrics")
+    print("Open http://localhost:8000 in your browser to view live metrics")
     print(f"{'='*80}\n")
     
     # Create simulation

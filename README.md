@@ -17,28 +17,29 @@ Get the live monitoring dashboard running in 3 steps:
 python -m uvicorn dos.api.app:app --reload
 ```
 
-### Browser: Open Dashboard
-```bash
-open dashboard.html
-```
-
 ### Terminal 2: Start Monitoring
 ```bash
-python monitor_simulation.py --duration 10
+python simulations/monitor_simulation.py --duration 10
 ```
+
+### Browser: Open Dashboard
+Go to **http://localhost:8000**
 
 **That's it!** Your dashboard is now live showing real-time metrics for 11 microservices.
 
-📖 **Full guide:** [docs/QUICK_START_DASHBOARD.md](docs/QUICK_START_DASHBOARD.md)
+Or start everything with one command: `python scripts/run_dashboard.py 10`
+
+📖 **Full guide:** [docs/DASHBOARD.md](docs/DASHBOARD.md)
 
 ---
 
 ## 📚 Documentation
 
-- **[Quick Start Dashboard](docs/QUICK_START_DASHBOARD.md)** - Get the live dashboard running in 2 minutes
+- **[Documentation index](docs/README.md)** - All guides in one place
+- **[Live Dashboard](docs/DASHBOARD.md)** - Run the real-time dashboard and understand what it shows
 - **[Quick Start Guide](docs/QUICKSTART_GUIDE.md)** - Get running with mock data in 10 minutes
+- **[System Overview](docs/SYSTEM_OVERVIEW.md)** - Architecture, simulation and ML techniques in depth
 - **[Model Training Guide](docs/MODEL_TRAINING_GUIDE.md)** - Train and deploy ML models
-- **[Dashboard Documentation](docs/DASHBOARD_README.md)** - Complete dashboard guide
 - **[API Documentation](http://localhost:8000/docs)** - Interactive API docs (when server is running)
 
 ---
@@ -83,7 +84,7 @@ The live dashboard provides:
 - **Streaming Logs**: Real-time system event log
 - **Auto-Updates**: WebSocket-based updates every 2 seconds
 
-![Dashboard Features](https://img.shields.io/badge/Dashboard-Live-brightgreen)
+![Live dashboard](docs/images/dashboard.png)
 
 ---
 
@@ -103,9 +104,9 @@ pip install -e .
 cp config.example.yaml config.yaml
 
 # 4. Start the dashboard
-python -m uvicorn dos.api.app:app --reload
-open dashboard.html
-python monitor_simulation.py --duration 10
+python -m uvicorn dos.api.app:app --reload           # terminal 1
+python simulations/monitor_simulation.py --duration 10  # terminal 2
+# then open http://localhost:8000
 ```
 
 ---
@@ -136,9 +137,7 @@ python monitor_simulation.py --duration 10
 ## 📁 Project Structure
 
 ```
-DOS/
-├── dashboard.html              # Live monitoring dashboard
-├── monitor_simulation.py       # Monitoring script
+Dependency-OPS-Sentinel/
 ├── src/dos/
 │   ├── api/                    # FastAPI application with WebSocket
 │   ├── core/                   # Core analysis engine
@@ -148,9 +147,16 @@ DOS/
 │   │   └── alerting/          # Alert management
 │   ├── ingestion/             # Data collection
 │   └── modeling/              # ML model training
-├── simulations/               # Mock data generators
-├── docs/                      # Documentation
-└── tests/                     # Unit tests
+├── web/                       # Dashboard pages served by the API
+├── simulations/               # Mock data generators (incl. monitor_simulation.py)
+├── scripts/                   # Launchers and visualization generators
+├── examples/                  # Small runnable examples
+├── tests/                     # Unit tests
+├── docs/                      # Documentation (start at docs/README.md)
+│   └── images/                # Screenshots and generated figures
+├── paper/                     # Research paper source and figures
+├── prometheus/                # Prometheus config for docker-compose
+└── case_study_data/           # Sample data for the e-commerce case study
 ```
 
 ---
@@ -161,7 +167,7 @@ DOS/
 - Check API server is running: `curl http://localhost:8000/health`
 
 **No metrics appearing?**
-- Check monitor is running: `ps aux | grep monitor_simulation`
+- Check the simulation terminal is still running and shows no errors
 
 **Port 8000 in use?**
 ```bash
@@ -172,8 +178,10 @@ lsof -ti:8000 | xargs kill -9
 
 ## 📖 Additional Documentation
 
-- [Dashboard README](docs/DASHBOARD_README.md) - Complete dashboard documentation
-- [Live Dashboard Instructions](docs/LIVE_DASHBOARD_INSTRUCTIONS.md) - Detailed setup
+See the [documentation index](docs/README.md) for the full list.
+
+
+- [Live Dashboard](docs/DASHBOARD.md) - Complete dashboard documentation
 - [Docker Deployment](docs/DOCKER_DEPLOYMENT_GUIDE.md) - Container deployment
 - [Visualization Guide](docs/VISUALIZATION_GUIDE.md) - Creating visualizations
 - [Model Training](docs/MODEL_TRAINING_GUIDE.md) - Training ML models

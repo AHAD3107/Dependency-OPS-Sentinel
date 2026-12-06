@@ -28,9 +28,9 @@ The data in your dashboard is **simulated/mock data** generated in real-time to 
 
 ---
 
-## 1️⃣ Data Generation (monitor_simulation.py)
+## 1️⃣ Data Generation (simulations/monitor_simulation.py)
 
-### Location: `monitor_simulation.py`
+### Location: `simulations/monitor_simulation.py`
 
 This script **generates fake/mock data** to simulate 11 microservices:
 
@@ -96,7 +96,7 @@ elif incident_type == "error_rate_increase":
 
 ## 2️⃣ Data Transmission (HTTP POST)
 
-### Location: `monitor_simulation.py` → `src/dos/api/app.py`
+### Location: `simulations/monitor_simulation.py` → `src/dos/api/app.py`
 
 The monitor sends data via HTTP POST every 2 seconds:
 
@@ -180,9 +180,9 @@ async def websocket_endpoint(websocket: WebSocket):
 
 ---
 
-## 4️⃣ Data Display (dashboard.html)
+## 4️⃣ Data Display (web/dashboard.html)
 
-### Location: `dashboard.html`
+### Location: `web/dashboard.html`
 
 The browser receives data via WebSocket and updates the UI:
 
@@ -217,10 +217,10 @@ function updateServices(services) {
 
 | Component | Purpose | Data Source |
 |-----------|---------|-------------|
-| **monitor_simulation.py** | Generates mock data | `random.uniform()` - Python's random number generator |
+| **simulations/monitor_simulation.py** | Generates mock data | `random.uniform()` - Python's random number generator |
 | **FastAPI Server** | Routes data | Receives from monitor, broadcasts to browsers |
 | **WebSocket** | Real-time channel | Pushes data to browser without page refresh |
-| **dashboard.html** | Displays data | Receives via WebSocket, renders in browser |
+| **web/dashboard.html** | Displays data | Receives via WebSocket, renders in browser |
 
 ---
 
@@ -235,7 +235,7 @@ function updateServices(services) {
 
 ### For Real Production Data:
 
-You would replace `monitor_simulation.py` with real data sources:
+You would replace `simulations/monitor_simulation.py` with real data sources:
 
 ```python
 # Instead of random data:
@@ -256,7 +256,7 @@ metrics["cpu_usage"] = random.uniform(20, 40)
 ```
 Every 2 seconds:
 
-1. monitor_simulation.py generates new metrics
+1. simulations/monitor_simulation.py generates new metrics
 2. Sends HTTP POST to http://localhost:8000/broadcast
 3. API server receives and validates
 4. Broadcasts via WebSocket to all connected browsers
@@ -276,7 +276,7 @@ Every 2 seconds:
 python -m uvicorn dos.api.app:app --reload
 
 # Terminal 2: Watch the monitor output
-python monitor_simulation.py --duration 5
+python simulations/monitor_simulation.py --duration 5
 
 # You'll see:
 # [Cycle 1/150] 19:46:52 | ✅ 11/11 services healthy
@@ -297,10 +297,10 @@ python monitor_simulation.py --duration 5
 ## 📝 Key Takeaways
 
 1. **Data is MOCK/SIMULATED** - not from real services
-2. **Generated every 2 seconds** by monitor_simulation.py
+2. **Generated every 2 seconds** by simulations/monitor_simulation.py
 3. **Sent via HTTP POST** to the API server
 4. **Broadcast via WebSocket** to all connected browsers
-5. **Displayed in real-time** in dashboard.html
+5. **Displayed in real-time** in web/dashboard.html
 6. **Incidents are random** - 10% chance per cycle
 7. **For production**, replace with real data sources (Kubernetes, Prometheus, etc.)
 

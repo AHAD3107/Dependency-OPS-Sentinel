@@ -3,6 +3,9 @@
 # Start DOS Live Monitoring Dashboard
 # This script starts both the API server and the simulation
 
+# Run from the repository root so relative paths resolve
+cd "$(dirname "$0")/.." || exit 1
+
 echo "🚀 Starting Dependency OPS Sentinel Live Dashboard..."
 echo ""
 
@@ -43,6 +46,14 @@ fi
 echo "✅ API server running (PID: $API_PID)"
 echo "📊 Dashboard: http://localhost:8000"
 echo ""
+
+# Open the dashboard in the default browser, if possible
+if command -v open &> /dev/null; then
+    open http://localhost:8000
+elif command -v xdg-open &> /dev/null; then
+    xdg-open http://localhost:8000
+fi
+
 echo "🎮 Starting simulation..."
 echo ""
 

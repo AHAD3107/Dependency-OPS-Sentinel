@@ -258,7 +258,7 @@ async def broadcast_metrics(data: dict):
 async def get_dashboard():
     """Serve the live monitoring dashboard (service health, incidents, and signal charts)."""
     repo_root = Path(__file__).resolve().parents[3]
-    dashboard = repo_root / "dashboard.html"
+    dashboard = repo_root / "web" / "dashboard.html"
     if not dashboard.exists():
         raise HTTPException(status_code=404, detail="dashboard.html not found")
     return FileResponse(dashboard)
@@ -267,7 +267,7 @@ async def get_dashboard():
 async def get_performance_dashboard():
     """Serve the live per-signal performance charts dashboard."""
     repo_root = Path(__file__).resolve().parents[3]
-    chart_page = repo_root / "performance_dashboard.html"
+    chart_page = repo_root / "web" / "performance_dashboard.html"
     if not chart_page.exists():
         raise HTTPException(status_code=404, detail="performance_dashboard.html not found")
     return FileResponse(chart_page)

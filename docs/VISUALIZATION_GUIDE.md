@@ -7,7 +7,9 @@ This document provides an overview of all generated visualizations and how to in
 ## 📊 Generated Visualizations
 
 ### 1. Service Dependency Graph
-**File:** `service_dependency_graph.png`
+**File:** `docs/images/service_dependency_graph.png`
+
+![service dependency graph](images/service_dependency_graph.png)
 
 **Description:** Visual representation of the complete microservices architecture showing:
 - **11 Services** monitored in real-time
@@ -26,7 +28,9 @@ This document provides an overview of all generated visualizations and how to in
 ---
 
 ### 2. Performance Metrics Comparison
-**File:** `performance_metrics_comparison.png`
+**File:** `docs/images/performance_metrics_comparison.png`
+
+![performance metrics comparison](images/performance_metrics_comparison.png)
 
 **Description:** Comprehensive comparison of DOS performance vs industry averages across 5 key metrics:
 
@@ -48,7 +52,9 @@ This document provides an overview of all generated visualizations and how to in
 ---
 
 ### 3. Incident Timeline
-**File:** `incident_timeline.png`
+**File:** `docs/images/incident_timeline.png`
+
+![incident timeline](images/incident_timeline.png)
 
 **Description:** Two-part visualization showing:
 
@@ -72,7 +78,9 @@ This document provides an overview of all generated visualizations and how to in
 ---
 
 ### 4. Real-Time Metrics Dashboard
-**File:** `realtime_metrics_dashboard.png`
+**File:** `docs/images/realtime_metrics_dashboard.png`
+
+![realtime metrics dashboard](images/realtime_metrics_dashboard.png)
 
 **Description:** Simulated real-time monitoring dashboard for payment-service showing:
 
@@ -97,7 +105,9 @@ This document provides an overview of all generated visualizations and how to in
 ---
 
 ### 5. Alert Statistics
-**File:** `alert_statistics.png`
+**File:** `docs/images/alert_statistics.png`
+
+![alert statistics](images/alert_statistics.png)
 
 **Description:** Four-panel dashboard showing comprehensive alert analytics:
 
@@ -135,7 +145,7 @@ This document provides an overview of all generated visualizations and how to in
 ---
 
 ### 6. Interactive Service Health Dashboard
-**File:** `interactive_service_health.html`
+**File:** `docs/images/interactive_service_health.html` (generated locally, not committed)
 
 **Description:** Interactive Plotly-based dashboard with:
 - Real-time metrics for all 7 services
@@ -144,7 +154,7 @@ This document provides an overview of all generated visualizations and how to in
 - Multi-service comparison
 
 **How to Use:**
-1. Open `interactive_service_health.html` in any web browser
+1. Run `python scripts/generate_visualizations.py`, then open `docs/images/interactive_service_health.html` in any web browser
 2. Hover over lines to see exact values
 3. Click and drag to zoom into specific time ranges
 4. Double-click to reset zoom
@@ -186,7 +196,7 @@ To regenerate all visualizations with updated data:
 source venv/bin/activate
 
 # Run visualization script
-python generate_visualizations.py
+python scripts/generate_visualizations.py
 ```
 
 This will create/update all 6 visualization files.
@@ -195,7 +205,7 @@ This will create/update all 6 visualization files.
 
 ## 📈 Customization Options
 
-The `generate_visualizations.py` script can be customized:
+The `scripts/generate_visualizations.py` script can be customized:
 
 ### Change Time Range
 ```python
@@ -314,7 +324,7 @@ cpu_data = prom.custom_query(query="rate(cpu_usage[5m])")
 - **Main Documentation:** [README.md](README.md)
 - **Quick Start Guide:** [QUICKSTART_GUIDE.md](QUICKSTART_GUIDE.md)
 - **Model Training:** [MODEL_TRAINING_GUIDE.md](MODEL_TRAINING_GUIDE.md)
-- **Visualization Script:** [generate_visualizations.py](generate_visualizations.py)
+- **Visualization Script:** [scripts/generate_visualizations.py](../scripts/generate_visualizations.py)
 
 ---
 

@@ -122,7 +122,7 @@ class SimpleMonitor:
         print(f"{'='*80}")
         print(f"Duration: {duration_minutes} minutes")
         print(f"Dashboard: {self.api_url}")
-        print(f"Open dashboard.html in your browser")
+        print("Open http://localhost:8000 in your browser")
         print(f"{'='*80}\n")
         
         # Check API connection

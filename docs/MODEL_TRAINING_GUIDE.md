@@ -456,7 +456,7 @@ for i, batch in enumerate(train_loader):
 
 - [PyTorch Documentation](https://pytorch.org/docs/)
 - [TensorBoard Guide](https://www.tensorflow.org/tensorboard)
-- [Model Architecture Details](src/dos/modeling/README.md)
+- [Model Architecture Details](../src/dos/modeling/README.md)
 
 ---
 
