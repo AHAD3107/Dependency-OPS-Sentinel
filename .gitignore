@@ -39,7 +39,8 @@ dosreq.txt
 .env
 .env.local
 .env.*.local
-config.yaml  # Don't commit actual config, only config.example.yaml
+# Local config: copy config.example.yaml to config.yaml (never commit the real one)
+/config.yaml
 
 # Database
 *.db
@@ -59,4 +60,15 @@ models/*.pth
 .coverage
 htmlcov/
 .pytest_cache/
+.mypy_cache/
 .gstack/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor / AI-tool workspace files
+.kiro/
+
+# Generated visualization outputs (recreate with generate_visualizations.py)
+interactive_service_health.html
