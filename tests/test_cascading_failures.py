@@ -1,7 +1,7 @@
 # tests/chaos/test_cascading_failures.py
 import pytest
-from src.dos.core.simulation import MicroserviceSimulator, ServiceType, FailureMode
-from src.dos.core.alerting.alert_manager import AlertManager
+from dos_sentinel.core.simulation import MicroserviceSimulator, ServiceType, FailureMode
+from dos_sentinel.core.alerting.alert_manager import AlertManager
 import time
 
 @pytest.fixture

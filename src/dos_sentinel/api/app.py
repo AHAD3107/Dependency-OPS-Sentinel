@@ -12,10 +12,13 @@ import asyncio
 import json
 from datetime import datetime
 
-from dos.core.analyzer import DependencyGraphAnalyzer, ImpactAnalyzer, TemporalAnalyzer
-from dos.ingestion.data_ingestor import DataIngestionManager
-from dos.config import get_config, Config
-from dos.core.alerting import AlertManager, create_notifier
+# Dashboard pages ship inside the package so they work from any install
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+from dos_sentinel.core.analyzer import DependencyGraphAnalyzer, ImpactAnalyzer, TemporalAnalyzer
+from dos_sentinel.ingestion.data_ingestor import DataIngestionManager
+from dos_sentinel.config import get_config, Config
+from dos_sentinel.core.alerting import AlertManager, create_notifier
 
 # Load configuration
 try:
@@ -23,7 +26,7 @@ try:
 except Exception as e:
     print(f"Error loading configuration: {e}")
     print("Using default configuration")
-    from dos.config import Config
+    from dos_sentinel.config import Config
     config = Config()
 
 # Configure logging
@@ -257,8 +260,7 @@ async def broadcast_metrics(data: dict):
 @app.get("/", response_class=HTMLResponse)
 async def get_dashboard():
     """Serve the live monitoring dashboard (service health, incidents, and signal charts)."""
-    repo_root = Path(__file__).resolve().parents[3]
-    dashboard = repo_root / "web" / "dashboard.html"
+    dashboard = WEB_DIR / "dashboard.html"
     if not dashboard.exists():
         raise HTTPException(status_code=404, detail="dashboard.html not found")
     return FileResponse(dashboard)
@@ -266,15 +268,14 @@ async def get_dashboard():
 @app.get("/performance", response_class=HTMLResponse)
 async def get_performance_dashboard():
     """Serve the live per-signal performance charts dashboard."""
-    repo_root = Path(__file__).resolve().parents[3]
-    chart_page = repo_root / "web" / "performance_dashboard.html"
+    chart_page = WEB_DIR / "performance_dashboard.html"
     if not chart_page.exists():
         raise HTTPException(status_code=404, detail="performance_dashboard.html not found")
     return FileResponse(chart_page)
 
 if __name__ == "__main__":
     uvicorn.run(
-        "dos.api.app:app",
+        "dos_sentinel.api.app:app",
         host=config.app.host,
         port=config.app.port,
         reload=config.app.debug,

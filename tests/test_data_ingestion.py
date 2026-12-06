@@ -1,7 +1,7 @@
 import pytest
 import asyncio
 from unittest.mock import MagicMock, patch
-from dos.ingestion.data_ingestor import (
+from dos_sentinel.ingestion.data_ingestor import (
     DataIngestionManager,
     KubernetesIngestor,
     CloudMetricsIngestor
@@ -39,7 +39,7 @@ MOCK_CLOUD_DATA = [
 async def test_kubernetes_ingestor():
     """Test the Kubernetes ingestor with mock data."""
     # Create a mock Kubernetes client
-    with patch('dos.ingestion.data_ingestor.KubernetesIngestor.fetch_data') as mock_fetch:
+    with patch('dos_sentinel.ingestion.data_ingestor.KubernetesIngestor.fetch_data') as mock_fetch:
         mock_fetch.return_value = MOCK_K8S_DATA
         
         ingestor = KubernetesIngestor({
@@ -61,7 +61,7 @@ async def test_kubernetes_ingestor():
 @pytest.mark.asyncio
 async def test_cloud_metrics_ingestor():
     """Test the Cloud metrics ingestor with mock data."""
-    with patch('dos.ingestion.data_ingestor.CloudMetricsIngestor.fetch_data') as mock_fetch:
+    with patch('dos_sentinel.ingestion.data_ingestor.CloudMetricsIngestor.fetch_data') as mock_fetch:
         mock_fetch.return_value = MOCK_CLOUD_DATA
         
         ingestor = CloudMetricsIngestor({
@@ -85,8 +85,8 @@ async def test_cloud_metrics_ingestor():
 async def test_data_ingestion_manager():
     """Test the data ingestion manager with multiple ingestors."""
     # Mock the process method of ingestors
-    with patch('dos.ingestion.data_ingestor.KubernetesIngestor.process') as mock_k8s, \
-         patch('dos.ingestion.data_ingestor.CloudMetricsIngestor.process') as mock_cloud:
+    with patch('dos_sentinel.ingestion.data_ingestor.KubernetesIngestor.process') as mock_k8s, \
+         patch('dos_sentinel.ingestion.data_ingestor.CloudMetricsIngestor.process') as mock_cloud:
         
         # Setup mock return values
         mock_k8s.return_value = [{'source': 'kubernetes', 'data': 'test'}]

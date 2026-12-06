@@ -1,4 +1,4 @@
-# src/dos/core/graph_models.py
+# src/dos_sentinel/core/graph_models.py
 import torch
 import torch.nn as nn
 import torch.nn.functional as F

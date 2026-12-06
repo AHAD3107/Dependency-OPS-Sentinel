@@ -2,8 +2,8 @@
 import pytest
 import time
 import numpy as np
-from src.dos.core.simulation import MicroserviceSimulator
-from src.dos.core.causal.pc_algorithm import PCAlgorithm
+from dos_sentinel.core.simulation import MicroserviceSimulator
+from dos_sentinel.core.causal.pc_algorithm import PCAlgorithm
 
 @pytest.mark.benchmark
 def test_simulation_throughput(benchmark):

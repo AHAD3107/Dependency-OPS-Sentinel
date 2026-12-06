@@ -177,7 +177,7 @@ async def main():
     except Exception as e:
         print(f"⚠️  Could not connect to API server at {args.api_url}")
         print(f"   Make sure to start the API server first:")
-        print(f"   python -m uvicorn dos.api.app:app --reload")
+        print(f"   python -m uvicorn dos_sentinel.api.app:app --reload")
         print(f"\n   Continuing anyway (metrics won't be broadcast)...\n")
     
     # Run simulation

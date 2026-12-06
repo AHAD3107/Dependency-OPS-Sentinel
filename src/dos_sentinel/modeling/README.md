@@ -70,7 +70,7 @@ training:
 2. **Create and train a model**:
 
 ```python
-from dos.modeling import (
+from dos_sentinel.modeling import (
     LSTMAutoencoder,
     ModelConfig,
     TrainingConfig,
@@ -123,7 +123,7 @@ trained_model, history = train_model(
 To create a custom model, inherit from `BaseModel` and implement the required methods:
 
 ```python
-from dos.modeling.base_model import BaseModel
+from dos_sentinel.modeling.base_model import BaseModel
 import torch.nn as nn
 
 class MyCustomModel(BaseModel):

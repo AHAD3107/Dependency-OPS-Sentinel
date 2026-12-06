@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from unittest.mock import patch, MagicMock
 import json
 
-from dos.api.app import app, data_manager
+from dos_sentinel.api.app import app, data_manager
 
 # Create a test client
 client = TestClient(app)
@@ -77,8 +77,8 @@ def test_health_check():
 @pytest.mark.asyncio
 async def test_analyze_endpoint():
     """Test the analyze endpoint with a valid request."""
-    with patch('dos.api.app.analyzer') as mock_analyzer, \
-         patch('dos.api.app.impact_analyzer') as mock_impact_analyzer:
+    with patch('dos_sentinel.api.app.analyzer') as mock_analyzer, \
+         patch('dos_sentinel.api.app.impact_analyzer') as mock_impact_analyzer:
         
         # Setup mock responses
         mock_analyzer.return_value = (0.85, 0.75)  # anomaly_score, root_cause_confidence

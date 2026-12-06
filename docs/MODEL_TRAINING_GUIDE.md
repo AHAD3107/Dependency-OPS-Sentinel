@@ -70,7 +70,7 @@ Create `my_training.py`:
 ```python
 import numpy as np
 import torch
-from dos.modeling import (
+from dos_sentinel.modeling import (
     LSTMAutoencoder,
     ModelConfig,
     TrainingConfig,
@@ -124,7 +124,7 @@ python my_training.py
 ```python
 import pandas as pd
 import numpy as np
-from dos.modeling import DOSDataset, train_model, LSTMAutoencoder
+from dos_sentinel.modeling import DOSDataset, train_model, LSTMAutoencoder
 
 # Load your metrics data
 df = pd.read_csv('metrics.csv')
@@ -187,7 +187,7 @@ Train Loss: 0.187654, Val Loss: 0.165432
 
 ```python
 import torch
-from dos.modeling import LSTMAutoencoder
+from dos_sentinel.modeling import LSTMAutoencoder
 
 # Load trained model
 model = LSTMAutoencoder.load('checkpoints/best_model.pt')
@@ -213,8 +213,8 @@ print(f"Anomaly Score: {anomaly_score:.4f}")
 ### Integrate with API
 
 ```python
-# In dos/api/app.py
-from dos.modeling import LSTMAutoencoder
+# In src/dos_sentinel/api/app.py
+from dos_sentinel.modeling import LSTMAutoencoder
 
 # Load model at startup
 anomaly_model = LSTMAutoencoder.load('models/anomaly_detection.pt')
@@ -241,7 +241,7 @@ async def detect_anomaly(metrics: MetricsRequest):
 
 ```bash
 # Train on 4 GPUs
-torchrun --nproc_per_node=4 -m dos.modeling.distributed \
+torchrun --nproc_per_node=4 -m dos_sentinel.modeling.distributed \
     --config configs/lstm_config.yaml \
     --data-dir /path/to/data
 ```
@@ -293,7 +293,7 @@ criterion = CustomLoss()
 **Use Case:** Time series anomaly detection
 
 ```python
-from dos.modeling import LSTMAutoencoder
+from dos_sentinel.modeling import LSTMAutoencoder
 
 model = LSTMAutoencoder({
     'input_dim': 10,
@@ -314,7 +314,7 @@ model = LSTMAutoencoder({
 **Use Case:** Long-range dependencies
 
 ```python
-from dos.modeling import TransformerModel
+from dos_sentinel.modeling import TransformerModel
 
 model = TransformerModel({
     'input_dim': 10,
@@ -330,7 +330,7 @@ model = TransformerModel({
 **Use Case:** Dependency graph analysis
 
 ```python
-from dos.core.graph_models import SpecializedGATv2
+from dos_sentinel.core.graph_models import SpecializedGATv2
 
 model = SpecializedGATv2(
     in_channels=10,
@@ -345,7 +345,7 @@ model = SpecializedGATv2(
 **Use Case:** Temporal pattern detection
 
 ```python
-from dos.core.analyzer import TemporalAnalyzer
+from dos_sentinel.core.analyzer import TemporalAnalyzer
 
 model = TemporalAnalyzer(
     input_dim=10,
@@ -456,7 +456,7 @@ for i, batch in enumerate(train_loader):
 
 - [PyTorch Documentation](https://pytorch.org/docs/)
 - [TensorBoard Guide](https://www.tensorflow.org/tensorboard)
-- [Model Architecture Details](../src/dos/modeling/README.md)
+- [Model Architecture Details](../src/dos_sentinel/modeling/README.md)
 
 ---
 

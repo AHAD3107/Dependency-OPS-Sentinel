@@ -1,7 +1,7 @@
 import pytest
 import torch
 import numpy as np
-from dos.core.analyzer import DependencyGraphAnalyzer, ImpactAnalyzer, TemporalAnalyzer
+from dos_sentinel.core.analyzer import DependencyGraphAnalyzer, ImpactAnalyzer, TemporalAnalyzer
 
 def test_dependency_graph_analyzer_initialization():
     """Test that the dependency graph analyzer initializes correctly."""

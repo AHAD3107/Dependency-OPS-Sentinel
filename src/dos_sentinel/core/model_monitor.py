@@ -1,4 +1,4 @@
-# src/dos/core/model_monitor.py
+# src/dos_sentinel/core/model_monitor.py
 import numpy as np
 from typing import Dict, List, Optional, Tuple
 from datetime import datetime, timedelta

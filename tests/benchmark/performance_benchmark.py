@@ -1,4 +1,4 @@
-# src/dos/core/benchmark.py
+# src/dos_sentinel/core/benchmark.py
 import time
 import numpy as np
 from typing import Dict, List, Tuple

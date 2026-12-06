@@ -30,7 +30,7 @@ echo "🌐 Starting API server on http://localhost:8000"
 echo ""
 
 # Start API server in background
-python -m uvicorn dos.api.app:app --host 0.0.0.0 --port 8000 &
+python -m uvicorn dos_sentinel.api.app:app --host 0.0.0.0 --port 8000 &
 API_PID=$!
 
 # Wait for API to start

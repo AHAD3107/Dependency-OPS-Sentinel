@@ -3,7 +3,7 @@
 ## Goal
 Design a polished, professional monitoring dashboard that makes it easy to onboard a service and immediately understand system health.
 
-This is a UI plan, not an implementation. It is intended to guide the next frontend pass for `web/dashboard.html` / `/` and the service onboarding flow.
+This is a UI plan, not an implementation. It is intended to guide the next frontend pass for `src/dos_sentinel/web/dashboard.html` / `/` and the service onboarding flow.
 
 ## Current state
 - The current dashboard is a single page with a purple gradient background, service cards, an incident banner, and a log pane.

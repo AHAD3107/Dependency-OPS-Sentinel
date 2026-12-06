@@ -15,15 +15,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Install the package and its dependencies (pyproject.toml is the single source)
+COPY pyproject.toml README.md LICENSE ./
+COPY src ./src
+RUN pip install --no-cache-dir .
 
-# Copy project
+# Copy the rest of the project (configs, simulations, scripts)
 COPY . .
-
-# Install the package
-RUN pip install -e .
 
 # Create necessary directories
 RUN mkdir -p /app/logs /app/data /app/models
@@ -32,4 +30,4 @@ RUN mkdir -p /app/logs /app/data /app/models
 EXPOSE 8000
 
 # Command to run the application
-CMD ["uvicorn", "dos.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "dos_sentinel.api.app:app", "--host", "0.0.0.0", "--port", "8000"]

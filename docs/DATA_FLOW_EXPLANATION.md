@@ -96,7 +96,7 @@ elif incident_type == "error_rate_increase":
 
 ## 2️⃣ Data Transmission (HTTP POST)
 
-### Location: `simulations/monitor_simulation.py` → `src/dos/api/app.py`
+### Location: `simulations/monitor_simulation.py` → `src/dos_sentinel/api/app.py`
 
 The monitor sends data via HTTP POST every 2 seconds:
 
@@ -141,7 +141,7 @@ async def broadcast(self, data: Dict[str, Any]):
 
 ## 3️⃣ Data Broadcasting (WebSocket)
 
-### Location: `src/dos/api/app.py`
+### Location: `src/dos_sentinel/api/app.py`
 
 The API server receives the HTTP POST and broadcasts via WebSocket:
 
@@ -180,9 +180,9 @@ async def websocket_endpoint(websocket: WebSocket):
 
 ---
 
-## 4️⃣ Data Display (web/dashboard.html)
+## 4️⃣ Data Display (src/dos_sentinel/web/dashboard.html)
 
-### Location: `web/dashboard.html`
+### Location: `src/dos_sentinel/web/dashboard.html`
 
 The browser receives data via WebSocket and updates the UI:
 
@@ -220,7 +220,7 @@ function updateServices(services) {
 | **simulations/monitor_simulation.py** | Generates mock data | `random.uniform()` - Python's random number generator |
 | **FastAPI Server** | Routes data | Receives from monitor, broadcasts to browsers |
 | **WebSocket** | Real-time channel | Pushes data to browser without page refresh |
-| **web/dashboard.html** | Displays data | Receives via WebSocket, renders in browser |
+| **src/dos_sentinel/web/dashboard.html** | Displays data | Receives via WebSocket, renders in browser |
 
 ---
 
@@ -273,7 +273,7 @@ Every 2 seconds:
 
 ```bash
 # Terminal 1: Watch the API logs
-python -m uvicorn dos.api.app:app --reload
+python -m uvicorn dos_sentinel.api.app:app --reload
 
 # Terminal 2: Watch the monitor output
 python simulations/monitor_simulation.py --duration 5
@@ -300,7 +300,7 @@ python simulations/monitor_simulation.py --duration 5
 2. **Generated every 2 seconds** by simulations/monitor_simulation.py
 3. **Sent via HTTP POST** to the API server
 4. **Broadcast via WebSocket** to all connected browsers
-5. **Displayed in real-time** in web/dashboard.html
+5. **Displayed in real-time** in src/dos_sentinel/web/dashboard.html
 6. **Incidents are random** - 10% chance per cycle
 7. **For production**, replace with real data sources (Kubernetes, Prometheus, etc.)
 
@@ -311,8 +311,8 @@ python simulations/monitor_simulation.py --duration 5
 To use **real data** instead of simulated:
 
 1. **Kubernetes**: Use `simulations/demo_simulation.py` which can connect to real K8s clusters
-2. **Prometheus**: Modify `src/dos/ingestion/data_ingestor.py` to query Prometheus
-3. **Custom Sources**: Add your own data source in `src/dos/ingestion/sources/`
+2. **Prometheus**: Modify `src/dos_sentinel/ingestion/data_ingestor.py` to query Prometheus
+3. **Custom Sources**: Add your own data source in `src/dos_sentinel/ingestion/sources/`
 
 See `docs/QUICKSTART_GUIDE.md` for connecting to real data sources.
 

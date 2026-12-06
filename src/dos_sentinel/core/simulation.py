@@ -1,4 +1,4 @@
-# src/dos/core/simulation.py
+# src/dos_sentinel/core/simulation.py
 import numpy as np
 import random
 from datetime import datetime, timedelta

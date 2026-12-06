@@ -14,7 +14,7 @@ Get the live monitoring dashboard running in 3 steps:
 
 ### Terminal 1: Start API Server
 ```bash
-python -m uvicorn dos.api.app:app --reload
+python -m uvicorn dos_sentinel.api.app:app --reload
 ```
 
 ### Terminal 2: Start Monitoring
@@ -96,15 +96,14 @@ git clone https://github.com/learningdebunked/Dependency-OPS-Sentinel.git
 cd Dependency-OPS-Sentinel
 python3 -m venv venv && source venv/bin/activate
 
-# 2. Install dependencies
-pip install -r requirements.txt
-pip install -e .
+# 2. Install the package and its dependencies
+pip install -e .              # add ".[viz]" for figures, ".[dev]" for tests/linting
 
 # 3. (Optional) Create a local config — built-in defaults are used if it's missing
 cp config.example.yaml config.yaml
 
 # 4. Start the dashboard
-python -m uvicorn dos.api.app:app --reload           # terminal 1
+python -m uvicorn dos_sentinel.api.app:app --reload           # terminal 1
 python simulations/monitor_simulation.py --duration 10  # terminal 2
 # then open http://localhost:8000
 ```
@@ -138,7 +137,7 @@ python simulations/monitor_simulation.py --duration 10  # terminal 2
 
 ```
 Dependency-OPS-Sentinel/
-├── src/dos/
+├── src/dos_sentinel/
 │   ├── api/                    # FastAPI application with WebSocket
 │   ├── core/                   # Core analysis engine
 │   │   ├── analyzer.py        # Dependency graph analyzer
@@ -146,8 +145,8 @@ Dependency-OPS-Sentinel/
 │   │   ├── anomaly_detector.py # Anomaly detection
 │   │   └── alerting/          # Alert management
 │   ├── ingestion/             # Data collection
-│   └── modeling/              # ML model training
-├── web/                       # Dashboard pages served by the API
+│   ├── modeling/              # ML model training
+│   └── web/                   # Dashboard pages served by the API
 ├── simulations/               # Mock data generators (incl. monitor_simulation.py)
 ├── scripts/                   # Launchers and visualization generators
 ├── examples/                  # Small runnable examples
