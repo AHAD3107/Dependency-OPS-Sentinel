@@ -191,7 +191,9 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## 📄 License
 
-MIT License - see LICENSE file for details
+Released under the [MIT License](LICENSE).
+
+If you use DOS in your research, please cite it using [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button generates BibTeX and APA from it).
 
 ---
 

@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use Dependency Ops Sentinel in your research, please cite it as below."
+title: "Dependency-OPS-Sentinel: An Intelligent Graph Neural Network-Based Anomaly Detection and Automated Remediation System for Cloud-Native Microservices"
+type: software
+authors:
+  - family-names: "Poreddy"
+    given-names: "Kapil Kumar Reddy"
+    email: "poreddykapil@ieee.org"
+repository-code: "https://github.com/learningdebunked/Dependency-OPS-Sentinel"
+license: MIT
+version: "0.1.0"
+date-released: "2025-09-26"
+keywords:
+  - monitoring
+  - observability
+  - incident-response
+  - anomaly-detection
+  - graph-neural-networks
+  - root-cause-analysis
