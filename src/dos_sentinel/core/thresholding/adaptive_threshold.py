@@ -1,4 +1,4 @@
-# src/dos/core/thresholding/adaptive_threshold.py
+# src/dos_sentinel/core/thresholding/adaptive_threshold.py
 import numpy as np
 from typing import Dict, Optional, List
 from datetime import datetime

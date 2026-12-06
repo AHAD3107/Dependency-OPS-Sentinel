@@ -1,4 +1,4 @@
-# src/dos/core/causal/pc_algorithm.py
+# src/dos_sentinel/core/causal/pc_algorithm.py
 import numpy as np
 import networkx as nx
 from typing import List, Set, Tuple, Dict, Optional, Any

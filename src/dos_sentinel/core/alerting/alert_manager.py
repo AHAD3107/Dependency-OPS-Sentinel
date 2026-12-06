@@ -1,4 +1,4 @@
-# src/dos/core/alerting/alert_manager.py
+# src/dos_sentinel/core/alerting/alert_manager.py
 from typing import Dict, List, Optional, Set
 from dataclasses import dataclass
 from datetime import datetime, timedelta

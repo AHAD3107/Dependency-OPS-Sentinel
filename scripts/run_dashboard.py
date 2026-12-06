@@ -51,7 +51,7 @@ def start_api_server():
     
     # Start uvicorn
     process = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "dos.api.app:app", 
+        [sys.executable, "-m", "uvicorn", "dos_sentinel.api.app:app", 
          "--host", "0.0.0.0", "--port", "8000"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE

@@ -1,6 +1,6 @@
 import pytest
 from datetime import datetime, timedelta
-from dos.core.thresholding.adaptive_threshold import AdaptiveThreshold
+from dos_sentinel.core.thresholding.adaptive_threshold import AdaptiveThreshold
 
 def test_adaptive_threshold_basic():
     """Test basic threshold calculation."""

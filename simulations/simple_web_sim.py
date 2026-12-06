@@ -88,7 +88,7 @@ async def main():
                     print(f"⚠️  API server responded with status {response.status}")
     except Exception as e:
         print(f"⚠️  Could not connect to API server")
-        print(f"   Make sure to run: python -m uvicorn dos.api.app:app --reload")
+        print(f"   Make sure to run: python -m uvicorn dos_sentinel.api.app:app --reload")
         print(f"   Continuing anyway...\n")
     
     await run_with_monitoring(args.duration, args.api_url)

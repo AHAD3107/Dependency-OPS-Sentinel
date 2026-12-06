@@ -24,13 +24,13 @@ Both start the API server on port 8000, open the dashboard and run the simulatio
 
 ```bash
 # Terminal 1: API server (also serves the dashboard)
-python -m uvicorn dos.api.app:app --reload
+python -m uvicorn dos_sentinel.api.app:app --reload
 
 # Terminal 2: simulation that feeds the dashboard
 python simulations/web_simulation.py --duration 10
 ```
 
-Then open **http://localhost:8000** in your browser. You can also open `web/dashboard.html` directly as a file; it connects to `localhost:8000` by default.
+Then open **http://localhost:8000** in your browser. You can also open `src/dos_sentinel/web/dashboard.html` directly as a file; it connects to `localhost:8000` by default.
 
 `simulations/monitor_simulation.py` is a lighter, standalone alternative to `web_simulation.py` with the same `--duration` and `--api-url` options.
 
@@ -38,8 +38,8 @@ Then open **http://localhost:8000** in your browser. You can also open `web/dash
 
 | URL | What it shows |
 |-----|---------------|
-| `http://localhost:8000/` | Service health cards, incident banners, live logs (`web/dashboard.html`) |
-| `http://localhost:8000/performance` | Per-signal performance charts (`web/performance_dashboard.html`) |
+| `http://localhost:8000/` | Service health cards, incident banners, live logs (`src/dos_sentinel/web/dashboard.html`) |
+| `http://localhost:8000/performance` | Per-signal performance charts (`src/dos_sentinel/web/performance_dashboard.html`) |
 | `http://localhost:8000/docs` | Interactive API documentation |
 
 ## What you'll see
@@ -106,7 +106,7 @@ python simulations/web_simulation.py --duration 30
 python simulations/web_simulation.py --incident-probability 0.2
 
 # API on a different port
-python -m uvicorn dos.api.app:app --port 8080
+python -m uvicorn dos_sentinel.api.app:app --port 8080
 python simulations/web_simulation.py --api-url http://localhost:8080
 ```
 
@@ -138,8 +138,8 @@ Try `127.0.0.1` instead of `localhost`, and check for firewall, proxy or VPN int
 
 ## Customising
 
-- **Colours and layout**: edit the CSS in `web/dashboard.html`.
-- **Extra metrics**: add fields to `all_metrics[service_name]` in `simulations/web_simulation.py`, then display them in `web/dashboard.html`.
+- **Colours and layout**: edit the CSS in `src/dos_sentinel/web/dashboard.html`.
+- **Extra metrics**: add fields to `all_metrics[service_name]` in `simulations/web_simulation.py`, then display them in `src/dos_sentinel/web/dashboard.html`.
 - **Update interval**: change `await asyncio.sleep(2)` in `simulations/web_simulation.py`.
 
 ## Running beyond a demo

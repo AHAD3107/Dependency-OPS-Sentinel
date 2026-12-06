@@ -1,4 +1,4 @@
-# src/dos/core/__init__.py
+# src/dos_sentinel/core/__init__.py
 # Core components
 from .thresholding.adaptive_threshold import AdaptiveThreshold
 from .analyzer import DependencyGraphAnalyzer, TemporalAnalyzer, PCAlgorithm, RemediationManager, ImpactAnalyzer

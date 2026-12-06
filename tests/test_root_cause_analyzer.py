@@ -1,6 +1,6 @@
 import torch
 import pytest
-from dos.core.root_cause_analyzer import RootCauseAnalyzer
+from dos_sentinel.core.root_cause_analyzer import RootCauseAnalyzer
 
 def test_root_cause_analyzer_basic():
     """Test basic root cause analysis with a simple graph."""

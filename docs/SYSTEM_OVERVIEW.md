@@ -825,7 +825,7 @@ sequenceDiagram
 
 ```bash
 # Install test dependencies
-pip install -r requirements-dev.txt
+pip install -e ".[dev]"
 
 # Run all tests
 pytest tests/

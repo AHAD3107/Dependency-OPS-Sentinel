@@ -11,7 +11,7 @@ from pathlib import Path
 # Add project root to path
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
-from src.dos.modeling import (
+from dos_sentinel.modeling import (
     LSTMAutoencoder,
     ModelConfig,
     TrainingConfig,
@@ -51,7 +51,7 @@ def generate_sample_data(
 
 def main():
     # Configuration
-    config_path = "src/dos/modeling/configs/example_config.yaml"
+    config_path = "src/dos_sentinel/modeling/configs/example_config.yaml"
     model_config, training_config = load_config(config_path)
     
     # Create sample dataset

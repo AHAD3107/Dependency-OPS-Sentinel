@@ -36,7 +36,7 @@ import asyncio
 from datetime import datetime, timedelta
 from typing import AsyncGenerator
 
-from dos.ingestion import DataSource, Processor, Metric, SignalType
+from dos_sentinel.ingestion import DataSource, Processor, Metric, SignalType
 
 # 1. Define a custom data source
 class RandomMetricSource(DataSource):
@@ -90,8 +90,8 @@ if __name__ == "__main__":
 ### 1. Custom Data Source
 
 ```python
-from dos.ingestion.sources.base import DataSource
-from dos.ingestion.schemas import Signal
+from dos_sentinel.ingestion.sources.base import DataSource
+from dos_sentinel.ingestion.schemas import Signal
 
 class CustomSource(DataSource):
     def __init__(self, config):
@@ -115,8 +115,8 @@ class CustomSource(DataSource):
 ### 2. Custom Processor
 
 ```python
-from dos.ingestion.processors.base import Processor
-from dos.ingestion.schemas import Signal
+from dos_sentinel.ingestion.processors.base import Processor
+from dos_sentinel.ingestion.schemas import Signal
 
 class CustomProcessor(Processor):
     def __init__(self, config):

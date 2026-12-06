@@ -1,4 +1,4 @@
-# src/dos/core/rca/advanced_rca.py
+# src/dos_sentinel/core/rca/advanced_rca.py
 from typing import Dict, List, Set, Optional, Tuple, Any, Union
 import networkx as nx
 import pandas as pd

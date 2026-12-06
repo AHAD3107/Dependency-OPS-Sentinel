@@ -201,7 +201,7 @@ docker-compose exec app bash
 docker-compose exec redis redis-cli
 
 # Run Python command
-docker-compose exec app python -c "import dos; print(dos.__version__)"
+docker-compose exec app python -c "import dos; print(dos_sentinel.__version__)"
 ```
 
 ### Clean Up
@@ -358,7 +358,7 @@ rate(dos_errors_total[5m])
 
 ### Update Dependencies
 ```bash
-# Update requirements.txt
+# Edit dependencies in pyproject.toml
 # Then rebuild
 docker-compose build app
 docker-compose up -d
@@ -390,7 +390,7 @@ docker run --rm \
 Edit `docker-compose.yml`:
 ```yaml
 app:
-  command: uvicorn dos.api.app:app --host 0.0.0.0 --port 8000 --workers 8
+  command: uvicorn dos_sentinel.api.app:app --host 0.0.0.0 --port 8000 --workers 8
 ```
 
 ### Allocate More Resources
@@ -449,7 +449,7 @@ docker volume ls | grep dependency-ops-sentinel
 
 3. **Train ML Models:**
    - Access container: `docker-compose exec app bash`
-   - Run training: `python -m dos.modeling.trainer`
+   - Run training: `python -m dos_sentinel.modeling.trainer`
 
 4. **Create Custom Dashboards:**
    - Open Grafana at http://localhost:3000

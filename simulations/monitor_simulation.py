@@ -135,7 +135,7 @@ class SimpleMonitor:
                         print(f"⚠️  API server status: {response.status}\n")
         except:
             print("⚠️  Could not connect to API server")
-            print("   Make sure to run: python -m uvicorn dos.api.app:app --reload\n")
+            print("   Make sure to run: python -m uvicorn dos_sentinel.api.app:app --reload\n")
             return
         
         end_cycle = duration_minutes * 30  # 30 cycles per minute (2s each)

@@ -57,11 +57,12 @@ source venv/bin/activate
 ### Step 3: Install Dependencies
 
 ```bash
-# Install core dependencies
-pip install -r requirements.txt
+# Install the package with its core dependencies
+pip install -e .
 
-# Optional: Install development dependencies
-pip install -r requirements-dev.txt
+# Optional extras: figures/analysis, development tools
+pip install -e ".[viz]"
+pip install -e ".[dev]"
 ```
 
 **Note:** If you encounter PyTorch installation issues, visit [pytorch.org](https://pytorch.org) for platform-specific instructions.
@@ -177,7 +178,7 @@ Start the FastAPI server and send mock requests:
 
 ```bash
 # Start the API server
-python -m uvicorn dos.api.app:app --reload --host 0.0.0.0 --port 8000
+python -m uvicorn dos_sentinel.api.app:app --reload --host 0.0.0.0 --port 8000
 ```
 
 **In another terminal, send test requests:**
@@ -463,7 +464,7 @@ ERROR: Address already in use
 **Solution:**
 ```bash
 # Use a different port
-uvicorn dos.api.app:app --port 8001
+uvicorn dos_sentinel.api.app:app --port 8001
 
 # Or kill the process using port 8000
 lsof -ti:8000 | xargs kill -9
@@ -509,7 +510,7 @@ PermissionError: [Errno 13] Permission denied
 # Use virtual environment (recommended)
 python3 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
+pip install -e .
 ```
 
 ---
@@ -520,7 +521,7 @@ pip install -r requirements.txt
 
 ```
 DOS/
-├── src/dos/
+├── src/dos_sentinel/
 │   ├── api/              # FastAPI application
 │   ├── core/             # Core analysis engine
 │   │   ├── analyzer.py   # Main analyzer
@@ -579,7 +580,7 @@ See deployment guides:
 python simulations/demo_simulation.py
 
 # Start API server
-python -m uvicorn dos.api.app:app --reload
+python -m uvicorn dos_sentinel.api.app:app --reload
 
 # Run tests
 pytest tests/
@@ -597,8 +598,7 @@ curl http://localhost:8000/health
 |------|---------|
 | `config.yaml` | Main configuration |
 | `.env` | Environment variables |
-| `requirements.txt` | Python dependencies |
-| `pyproject.toml` | Project metadata |
+| `pyproject.toml` | Project metadata and dependencies |
 
 ### Key Metrics
 
@@ -638,7 +638,7 @@ Before reporting issues, verify:
 
 - [ ] Python 3.9+ installed
 - [ ] Virtual environment activated
-- [ ] All dependencies installed (`pip install -r requirements.txt`)
+- [ ] All dependencies installed (`pip install -e .`)
 - [ ] Configuration files created (config.yaml, .env)
 - [ ] No port conflicts (8000 is free)
 - [ ] Sufficient disk space for logs/metrics
