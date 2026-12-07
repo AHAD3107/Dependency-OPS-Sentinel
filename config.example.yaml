@@ -3,22 +3,28 @@
 # Application settings
 app:
   name: "Dependency Ops Sentinel"
-  environment: "production"  # or "development", "staging"
+  # In "production" the server refuses to start unless auth is enabled with an API key,
+  # the secret key is changed, debug is off and CORS is not "*".
+  environment: "development"  # or "staging", "production"
   log_level: "INFO"
   debug: false
-  host: "0.0.0.0"
+  host: "127.0.0.1"  # use 0.0.0.0 only behind auth / a reverse proxy
   port: 8000
   workers: 4
+  # Browser origins allowed to call the API (env: APP_CORS_ORIGINS, comma-separated)
+  cors_origins:
+    - "http://localhost:8000"
+    - "http://127.0.0.1:8000"
 
 # Authentication settings
+# When enabled, POST /analyze, POST /broadcast and GET /collect-metrics require an
+# "X-API-Key" header. Set the key via the AUTH_API_KEY environment variable, not here.
 auth:
-  enabled: true
-  secret_key: "your-secret-key-here"  # Change this in production
+  enabled: false  # set to true for any deployment reachable from other machines
+  api_key: null   # env: AUTH_API_KEY
+  secret_key: "change-me"  # env: AUTH_SECRET_KEY
   algorithm: "HS256"
   access_token_expire_minutes: 30
-  admin_users:
-    - username: "admin"
-      password_hash: "$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW"  # "secret"
 
 # Database configuration
 database:
@@ -126,6 +132,8 @@ external_services:
 
 # Feature flags
 features:
+  # WARNING: when true, remediation actions run automatically on detected anomalies.
+  # None are registered by default; review any you add before enabling (env: FEATURE_AUTO_REMEDIATION).
   enable_auto_remediation: false
   enable_advanced_analytics: true
   enable_anomaly_detection: true

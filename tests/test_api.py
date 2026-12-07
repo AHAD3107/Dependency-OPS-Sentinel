@@ -167,4 +167,5 @@ async def test_collect_metrics_error_handling():
         assert response.status_code == 500
         data = response.json()
         assert "detail" in data
-        assert "Test error" in data["detail"]
+        # Internal exception messages must not leak to clients
+        assert "Test error" not in data["detail"]

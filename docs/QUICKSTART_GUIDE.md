@@ -95,7 +95,7 @@ app:
   environment: "development"
   log_level: "INFO"
   debug: true
-  host: "0.0.0.0"
+  host: "127.0.0.1"
   port: 8000
 
 # ML Models
@@ -178,7 +178,7 @@ Start the FastAPI server and send mock requests:
 
 ```bash
 # Start the API server
-python -m uvicorn dos_sentinel.api.app:app --reload --host 0.0.0.0 --port 8000
+python -m uvicorn dos_sentinel.api.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
 **In another terminal, send test requests:**

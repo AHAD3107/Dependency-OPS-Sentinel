@@ -5,11 +5,24 @@ This is a standalone script that doesn't depend on the complex simulation.
 """
 
 import asyncio
+import os
 import aiohttp
 import random
 import json
 from datetime import datetime, timezone
 from typing import Dict, Any
+
+# Send the API key if the server has authentication enabled (same variable as the server)
+API_HEADERS = {"X-API-Key": os.environ["AUTH_API_KEY"]} if os.environ.get("AUTH_API_KEY") else {}
+_warned_unauthorized = False
+
+
+def _warn_if_unauthorized(status: int) -> None:
+    """Print a one-time hint when the API rejects our key."""
+    global _warned_unauthorized
+    if status == 401 and not _warned_unauthorized:
+        _warned_unauthorized = True
+        print("⚠️  API rejected the request (401). Set AUTH_API_KEY to the server's API key.")
 
 
 class SimpleMonitor:
@@ -109,9 +122,10 @@ class SimpleMonitor:
                 async with session.post(
                     f"{self.api_url}/broadcast",
                     json=data,
+                    headers=API_HEADERS,
                     timeout=aiohttp.ClientTimeout(total=1)
                 ) as response:
-                    pass
+                    _warn_if_unauthorized(response.status)
         except Exception as e:
             pass  # Silently fail
     

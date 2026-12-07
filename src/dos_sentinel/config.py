@@ -22,22 +22,34 @@ class AppConfig(BaseModel):
     environment: str = Field(default="development", pattern="^(development|staging|production)$")
     log_level: str = Field(default="INFO", pattern="^(DEBUG|INFO|WARNING|ERROR|CRITICAL)$")
     debug: bool = False
-    host: str = "0.0.0.0"
+    host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
     workers: int = Field(default=4, ge=1, le=32)
+    # Browser origins allowed to call the API. The bundled dashboards are served by the
+    # API itself (same origin), so they work with this default.
+    cors_origins: List[str] = ["http://localhost:8000", "http://127.0.0.1:8000"]
+
+
+DEFAULT_SECRET_KEY = "dev-secret-key-change-in-production"
 
 
 class AuthConfig(BaseModel):
-    """Authentication configuration."""
+    """Authentication configuration.
+
+    When ``enabled`` is true, write endpoints (``POST /analyze``, ``POST /broadcast``,
+    ``GET /collect-metrics``) require an ``X-API-Key`` header matching ``api_key``.
+    Set the key with the ``AUTH_API_KEY`` environment variable rather than in YAML.
+    """
     enabled: bool = False
-    secret_key: str = "dev-secret-key-change-in-production"
+    api_key: Optional[str] = None
+    secret_key: str = DEFAULT_SECRET_KEY
     algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=30, ge=1)
     
     @validator('secret_key')
     def validate_secret_key(cls, v, values):
         """Validate secret key in production."""
-        if values.get('enabled') and v == "dev-secret-key-change-in-production":
+        if values.get('enabled') and v == DEFAULT_SECRET_KEY:
             logger.warning("Using default secret key in production is insecure!")
         return v
 
@@ -170,6 +182,21 @@ class Config(BaseModel):
         """Pydantic config."""
         validate_assignment = True
 
+    def security_problems(self) -> List[str]:
+        """Return reasons this configuration is unsafe to run in production (empty if OK)."""
+        problems = []
+        if not self.auth.enabled:
+            problems.append("auth.enabled must be true (set AUTH_ENABLED=true)")
+        elif not self.auth.api_key:
+            problems.append("auth.api_key must be set (set AUTH_API_KEY)")
+        if self.auth.secret_key == DEFAULT_SECRET_KEY:
+            problems.append("auth.secret_key must not be the default (set AUTH_SECRET_KEY)")
+        if self.app.debug:
+            problems.append("app.debug must be false")
+        if "*" in self.app.cors_origins:
+            problems.append("app.cors_origins must not contain '*'")
+        return problems
+
 
 def load_config(config_file: Optional[str] = None, env_file: Optional[str] = None) -> Config:
     """
@@ -235,16 +262,24 @@ def _override_with_env_vars(config_dict: Dict[str, Any]) -> Dict[str, Any]:
     if 'app' not in config_dict:
         config_dict['app'] = {}
     config_dict['app']['environment'] = os.getenv('APP_ENV', config_dict['app'].get('environment', 'development'))
-    config_dict['app']['host'] = os.getenv('APP_HOST', config_dict['app'].get('host', '0.0.0.0'))
+    config_dict['app']['host'] = os.getenv('APP_HOST', config_dict['app'].get('host', '127.0.0.1'))
     config_dict['app']['port'] = int(os.getenv('APP_PORT', config_dict['app'].get('port', 8000)))
     config_dict['app']['log_level'] = os.getenv('APP_LOG_LEVEL', config_dict['app'].get('log_level', 'INFO'))
     config_dict['app']['debug'] = os.getenv('APP_DEBUG', str(config_dict['app'].get('debug', False))).lower() == 'true'
+    if os.getenv('APP_CORS_ORIGINS'):
+        config_dict['app']['cors_origins'] = [
+            o.strip() for o in os.getenv('APP_CORS_ORIGINS').split(',') if o.strip()
+        ]
     
     # Auth settings
     if 'auth' not in config_dict:
         config_dict['auth'] = {}
     if os.getenv('AUTH_SECRET_KEY'):
         config_dict['auth']['secret_key'] = os.getenv('AUTH_SECRET_KEY')
+    if os.getenv('AUTH_ENABLED'):
+        config_dict['auth']['enabled'] = os.getenv('AUTH_ENABLED').lower() == 'true'
+    if os.getenv('AUTH_API_KEY'):
+        config_dict['auth']['api_key'] = os.getenv('AUTH_API_KEY')
     
     # Database settings
     if 'database' not in config_dict:

@@ -74,6 +74,8 @@ The core engine lives in a single module, [src/dos_sentinel/core/analyzer.py](sr
 
 - Line length **100** across black, isort (black profile), and the codebase generally.
 - The model-facing code mixes `torch`/`torch_geometric` tensors with `numpy`/`networkx` for causal graph work — root cause analysis converts the metrics buffer to numpy and the edge index to an adjacency matrix.
+- Security defaults: auth is off by default but `require_api_key` (an `X-API-Key` dependency in `app.py`) guards `POST /analyze`, `POST /broadcast` and `GET /collect-metrics` when `AUTH_ENABLED=true`. `Config.security_problems()` lists unsafe settings and the app refuses to start with any of them when `APP_ENV=production`. CORS origins come from `app.cors_origins`. New write endpoints must add `dependencies=[Depends(require_api_key)]`.
+- `DependencyGraphAnalyzer` never remediates unless constructed with `auto_remediate=True` **and** a non-empty `remediation_actions` list (wired to `features.enable_auto_remediation`). Do not add default actions that execute commands.
 - Mock/stub seams are deliberate (`/analyze`, ingestion fetchers, `RemediationManager._save_state`); when extending, replace the stub rather than wrapping it.
 
 ## Repository layout

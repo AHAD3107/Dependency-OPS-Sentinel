@@ -263,16 +263,23 @@ class DependencyGraphAnalyzer(nn.Module):
     Implements Algorithm 1: Real-time Anomaly Detection with graph-based analysis.
     
     Can use either standard GATv2Conv or specialized graph models from graph_models.py
+
+    Automated remediation is **off by default**. When ``auto_remediate`` is False,
+    detected anomalies are reported but no remediation action is executed. Enable it
+    only after registering actions you have reviewed (see ``remediation_actions`` and
+    ``example_systemd_restart_action``).
     """
     
     def __init__(self, num_nodes: int, input_dim: int, window_size: int = 60,
                  hidden_dim: int = 128, num_heads: int = 4, alpha: float = 0.7,
-                 use_specialized_gat: bool = False):
+                 use_specialized_gat: bool = False, auto_remediate: bool = False,
+                 remediation_actions: Optional[List[Dict]] = None):
         super().__init__()
         self.num_nodes = num_nodes
         self.window_size = window_size
         self.alpha = alpha
         self.use_specialized_gat = use_specialized_gat
+        self.auto_remediate = auto_remediate
         
         # Graph attention network - use specialized or standard
         if use_specialized_gat:
@@ -312,8 +319,12 @@ class DependencyGraphAnalyzer(nn.Module):
         self.pc_algorithm = PCAlgorithm()
         
         # Remediation
+        # No actions are registered by default: remediation commands are environment
+        # specific and must be supplied (and reviewed) by the operator.
         self.remediation_manager = RemediationManager()
-        self.remediation_actions = self._get_default_remediation_actions()
+        self.remediation_actions = list(remediation_actions or [])
+        if self.auto_remediate and not self.remediation_actions:
+            logger.warning("auto_remediate is enabled but no remediation actions are registered")
         
         # Buffers
         self.metrics_buffer = deque(maxlen=window_size)
@@ -322,21 +333,27 @@ class DependencyGraphAnalyzer(nn.Module):
         # Output layer
         self.scorer = nn.Linear(hidden_dim, 1)
         
-    def _get_default_remediation_actions(self) -> List[Dict]:
-        """Get default set of remediation actions."""
-        return [
-            {
-                'name': 'restart_service',
-                'priority': 1,
-                'preconditions': lambda x: any('service_failure' in str(rc) for rc in x.get('root_causes', [])),
-                'execute': lambda x: subprocess.run(['systemctl', 'restart', 'my-service'], check=True),
-                'verify': lambda x: subprocess.run(
-                    ['systemctl', 'is-active', 'my-service'], 
-                    stdout=subprocess.PIPE
-                ).returncode == 0,
-                'rollback': lambda: subprocess.run(['systemctl', 'start', 'my-service'])
-            }
-        ]
+    @staticmethod
+    def example_systemd_restart_action(service_name: str) -> Dict:
+        """
+        Build an example remediation action that restarts a systemd unit.
+
+        This is **not** registered by default. It runs ``systemctl`` on the host, so only
+        pass it to ``remediation_actions`` after reviewing it for your environment.
+        """
+        return {
+            'name': f'restart_{service_name}',
+            'priority': 1,
+            'preconditions': lambda x: any(
+                'service_failure' in str(rc) for rc in x.get('root_causes', [])
+            ),
+            'execute': lambda x: subprocess.run(['systemctl', 'restart', service_name], check=True),
+            'verify': lambda x: subprocess.run(
+                ['systemctl', 'is-active', service_name],
+                stdout=subprocess.PIPE
+            ).returncode == 0,
+            'rollback': lambda: subprocess.run(['systemctl', 'start', service_name])
+        }
         
     def forward(self, x: torch.Tensor, edge_index: torch.Tensor,
                metadata: Optional[Dict] = None) -> Dict[str, torch.Tensor]:
@@ -371,8 +388,8 @@ class DependencyGraphAnalyzer(nn.Module):
         if is_anomaly.any():
             root_causes = self._identify_root_causes(combined_scores, edge_index)
             
-            # Attempt remediation if we have a remediation manager
-            if hasattr(self, 'remediation_manager'):
+            # Attempt remediation only when explicitly enabled
+            if self.auto_remediate and self.remediation_actions:
                 incident = {
                     'scores': combined_scores,
                     'root_causes': root_causes,

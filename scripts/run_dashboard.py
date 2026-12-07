@@ -52,7 +52,7 @@ def start_api_server():
     # Start uvicorn
     process = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "dos_sentinel.api.app:app", 
-         "--host", "0.0.0.0", "--port", "8000"],
+         "--host", "127.0.0.1", "--port", "8000"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE
     )
