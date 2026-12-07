@@ -79,7 +79,7 @@ class TemporalBlock(nn.Module):
         return self.relu(out + res)
 
 class Chomp1d(nn.Module):
-    ""
+    """
     Chomp1d module for causal padding.
     
     This ensures that the output has the same length as the input

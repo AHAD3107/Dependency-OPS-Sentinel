@@ -94,7 +94,7 @@ class AdaptiveThreshold:
             stats.update({
                 'threshold': threshold,
                 'context_factor': context_factor,
-                'is_anomaly': value > threshold,
+                'is_anomaly': bool(value > threshold),
                 'z_score': (value - stats['mean']) / max(stats['std'], self.min_mad)
             })
         else:

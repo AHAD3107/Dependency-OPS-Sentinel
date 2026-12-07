@@ -1,10 +1,11 @@
-""
+"""
 Model and training configurations (Experimental)
 """
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Any
 from pathlib import Path
 import yaml
+import torch
 
 @dataclass
 class ModelConfig:

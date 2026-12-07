@@ -1,9 +1,10 @@
-# src/dos_sentinel/core/benchmark.py
+"""Manual end-to-end benchmark helper for DependencyGraphAnalyzer (not collected by pytest)."""
 import time
+from datetime import datetime
 import numpy as np
 from typing import Dict, List, Tuple
 import torch
-from .simulation import MicroserviceSimulator
+from dos_sentinel.core.simulation import MicroserviceSimulator
 
 class PerformanceBenchmark:
     """Benchmarking for the DOS system."""

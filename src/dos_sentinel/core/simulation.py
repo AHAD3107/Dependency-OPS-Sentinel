@@ -26,6 +26,7 @@ class FailureMode(Enum):
     PARTIAL_OUTAGE = "partial_outage"
     NETWORK_PARTITION = "network_partition"
     THROTTLING = "throttling"
+    MEMORY_LEAK = "memory_leak"
 
 @dataclass
 class ServiceNode:
@@ -327,10 +328,10 @@ class MicroserviceSimulator:
                 
         if self.rng.random() < failure_prob:
             # Trigger a new incident
-            incident_type = self.rng.choice(
-                list(service.failure_modes.keys()),
-                p=list(service.failure_modes.values())
-            )
+            # failure_modes holds relative weights; normalize them into probabilities
+            modes = list(service.failure_modes.keys())
+            weights = np.array(list(service.failure_modes.values()), dtype=float)
+            incident_type = modes[self.rng.choice(len(modes), p=weights / weights.sum())]
             
             incident = {
                 'type': incident_type,
