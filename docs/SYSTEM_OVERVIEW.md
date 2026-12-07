@@ -23,26 +23,26 @@ flowchart LR
     B --> C{Check Fingerprint}
     C -->|Duplicate| D[Suppress]
     C -->|New| E[Check Severity]
-    
+
     E -->|Critical| F[Multi-Channel]
     E -->|Warning| G[Single Channel]
     E -->|Info| H[Log Only]
-    
+
     F --> F1[Email]
     F --> F2[Slack]
     F --> F3[PagerDuty]
-    
+
     G --> G1[Email]
-    
+
     F1 --> I[Track Status]
     F2 --> I
     F3 --> I
     G1 --> I
-    
+
     I --> J{Acknowledged?}
     J -->|No| K[Escalate]
     J -->|Yes| L[Resolve]
-    
+
     style A fill:#f44336
     style D fill:#9e9e9e
     style F fill:#ff9800
@@ -64,23 +64,23 @@ graph LR
     A --> C[Transformer]
     A --> D[Graph Neural Network]
     A --> E[Temporal Analyzer]
-    
+
     B --> F[Anomaly Score]
     C --> F
     D --> F
     E --> F
-    
+
     F --> G{Threshold}
     G -->|Above| H[Alert]
     G -->|Below| I[Normal]
-    
+
     subgraph GNN Details
     D1[Performance Head]
     D2[Error Propagation Head]
     D3[Resource Contention Head]
     D4[Traffic Pattern Head]
     end
-    
+
     D --> D1
     D --> D2
     D --> D3
@@ -130,14 +130,14 @@ graph TD
     C --> D[Alerting System]
     C --> E[Dashboard]
     C --> F[Remediation Actions]
-    
+
     subgraph Data Sources
     A1[Kubernetes]
     A2[Cloud Metrics]
     A3[Application Logs]
     A4[Custom Metrics]
     end
-    
+
     subgraph Analysis Engine
     C1[Anomaly Detection]
     C2[Root Cause Analysis]
@@ -145,7 +145,7 @@ graph TD
     C4[Graph Neural Networks]
     C5[Temporal Analysis]
     end
-    
+
     subgraph Alerting System
     D1[Email Notifier]
     D2[Slack Notifier]
@@ -171,31 +171,31 @@ DOS includes a comprehensive simulation environment that mimics production micro
 ```mermaid
 graph TB
     Client[Client Requests] --> AG[API Gateway]
-    
+
     AG --> US[User Service]
     AG --> PS[Product Service]
     AG --> OS[Order Service]
     AG --> SS[Search Service]
-    
+
     US --> DB[(Database)]
     US --> Cache[(Cache)]
-    
+
     PS --> DB
     PS --> Cache
     PS --> IS[Inventory Service]
-    
+
     OS --> US
     OS --> PS
     OS --> PayS[Payment Service]
     OS --> IS
     OS --> NS[Notification Service]
-    
+
     PayS --> PP[Payment Processor]
     PayS --> NS
-    
+
     AG --> AS[Analytics Service]
     NS --> AS
-    
+
     style AG fill:#ff9999
     style DB fill:#99ccff
     style Cache fill:#99ccff
@@ -260,22 +260,22 @@ graph TD
     A --> E[Rolling Updates 2%]
     A --> F[Region Outages 0.5%]
     A --> G[Cloud Events 2%]
-    
+
     B --> B1[Database pools]
     B --> B2[Timeouts]
     B --> B3[Rate limits]
-    
+
     D --> D1[Passwords]
     D --> D2[API Keys]
     D --> D3[JWT Secrets]
-    
+
     E --> E1[Rolling]
     E --> E2[Canary]
     E --> E3[Blue-Green]
-    
+
     F --> F1[Full Region]
     F --> F2[Partial AZ]
-    
+
     style A fill:#ffeb3b
     style D fill:#4caf50
     style E fill:#2196f3
@@ -326,12 +326,12 @@ graph TD
     A -->|4. Initialize| F[Version Manager]
     A -->|5. Setup| G[Cloud Generator]
     B -->|6. Register| E[Service Dependencies]
-    
+
     subgraph Services
     B
     E
     end
-    
+
     subgraph Simulators
     C
     D
@@ -419,17 +419,17 @@ flowchart LR
     A[Incident Starts] --> B{Direct Impact}
     B -->|CPU/Memory| C[Service Metrics]
     B -->|Network| D[Communication]
-    
+
     C --> E[Service Degradation]
     D --> F[Increased Latency]
-    
+
     E --> G[Dependent Services]
     F --> G
-    
+
     G --> H{Cascade Threshold?}
     H -->|Yes| I[Propagate]
     H -->|No| J[Contain]
-    
+
     style B fill:#f9f,stroke:#333
     style H fill:#ff9,stroke:#333
 ```
@@ -448,28 +448,28 @@ classDiagram
         +check_metrics()
         +trigger_alert()
     }
-    
+
     class AlertManager {
         +alerts: list
         +deduplicate()
         +notify()
     }
-    
+
     class NotificationChannel {
         +send_alert()
     }
-    
+
     MetricMonitor --> AlertManager : reports
     AlertManager --> NotificationChannel : dispatches
-    
+
     class EmailNotifier {
         +send_alert()
     }
-    
+
     class SlackNotifier {
         +send_alert()
     }
-    
+
     NotificationChannel <|-- EmailNotifier
     NotificationChannel <|-- SlackNotifier
 ```
@@ -490,13 +490,13 @@ timeline
         Mitigation     : 10s
         Resolution     : 60s
         Post-Mortem    : 65s
-    
+
     section System State
         Normal         : 0-5s
         Degraded       : 5-60s
         Recovering     : 60-65s
         Normal         : 65s+
-    
+
     section Actions
         Alert          : 0s
         Auto-Remediate : 10s
@@ -540,41 +540,41 @@ async def _simulation_cycle(self):
     """Run one cycle of the simulation."""
     timestamp = datetime.utcnow()
     all_metrics = {}
-    
+
     # 1. Update dependency health
     await self._update_dependency_health()
-    
+
     # 2. Generate metrics for all services
     for service_name in self.services:
         generator = self.service_generators[service_name]
         metrics = generator.generate_metrics(timestamp)
-        
+
         # 3. Apply incident effects if active
         if self.incident_simulator.current_incident:
             if service_name == self.incident_simulator.current_incident["service"]:
                 metrics = self.incident_simulator.update_metrics(metrics)
-        
+
         all_metrics[service_name] = metrics
         self.metrics_history[service_name].append(metrics)
         self.dependency_graph.update_metrics(service_name, metrics)
-    
+
     # 4. Train GNN model
     await self._train_model()
-    
+
     # 5. Detect anomalies
     await self._detect_anomalies()
-    
+
     # 6. Handle system events (config, secrets, rollouts, outages)
     await self._handle_system_events()
-    
+
     # 7. Update display
     self._update_display(all_metrics, timestamp)
-    
+
     # 8. Check for new incidents
     if random.random() < self.incident_probability and not self.incident_simulator.current_incident:
         incident = self.incident_simulator.trigger_incident(self.services)
         self._print_incident_alert(incident)
-    
+
     # 9. Sleep 2 seconds
     await asyncio.sleep(2)
 ```
@@ -595,7 +595,7 @@ sequenceDiagram
     participant IS as Incident Simulator
     participant MA as Metrics Aggregator
     participant AL as Alert Manager
-    
+
     loop Every Second
         SG->>SG: Generate baseline metrics
         IS->>SG: Apply incident effects
@@ -632,14 +632,14 @@ graph LR
     B -->|Apply Incidents| C[Metrics Aggregator]
     C --> D[Console Output]
     C --> E[(Metrics Storage)]
-    
+
     subgraph Services
     S1[API Gateway]
     S2[User Service]
     S3[Order Service]
     S4[Payment Service]
     end
-    
+
     S1 --> S2
     S1 --> S3
     S3 --> S4
@@ -707,7 +707,7 @@ class RealTimeAnomalyDetector:
         self.window.append(point)
         if len(self.window) > self.window_size:
             self.window.pop(0)
-            
+
         sequence = torch.FloatTensor(self.window).unsqueeze(0)
         reconstruction, _ = self.model(sequence)
         error = F.mse_loss(sequence[0,-1], reconstruction[0])
@@ -752,7 +752,7 @@ class AlertManager:
             'slack': SlackNotifier(),
             'pagerduty': PagerDutyNotifier()
         }
-        
+
     async def send_alert(self, alert, channels=None):
         channels = channels or self.channels.keys()
         for channel in channels:
@@ -770,7 +770,7 @@ class AlertManager:
 const ServiceMap = ({ services }) => (
   <NetworkGraph>
     {services.map(service => (
-      <Node 
+      <Node
         key={service.id}
         status={service.health}
         metrics={service.metrics}
@@ -793,7 +793,7 @@ class RemediationEngine:
             await self.scale_service(incident.service, 'out')
         elif incident.type == 'pod_crashloop':
             await self.restart_pod(incident.pod)
-            
+
     async def rollback_if_needed(self, action):
         if not await self.verify_remediation(action):
             await self.rollback(action)
@@ -810,7 +810,7 @@ sequenceDiagram
     participant P as Processor
     participant A as Analyzer
     participant D as Dashboard
-    
+
     C->>P: Raw Metrics
     P->>A: Processed Data
     A->>D: Anomalies & Insights
@@ -854,23 +854,23 @@ graph TB
     subgraph "Detection Time"
     A1[Industry: 15-30 min] --> A2[DOS: 4.2 min]
     end
-    
+
     subgraph "Resolution Time"
     B1[Industry: 4-8 hours] --> B2[DOS: 90 min]
     end
-    
+
     subgraph "Alert Volume"
     C1[Before: 1,200 alerts/day] --> C2[After: 384 alerts/day]
     end
-    
+
     subgraph "False Positives"
     D1[Industry: 15-25%] --> D2[DOS: 2.1%]
     end
-    
+
     subgraph "Automation"
     E1[Industry: 15-25%] --> E2[DOS: 85%]
     end
-    
+
     style A2 fill:#4caf50
     style B2 fill:#4caf50
     style C2 fill:#4caf50

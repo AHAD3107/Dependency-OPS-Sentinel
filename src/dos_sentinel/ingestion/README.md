@@ -41,13 +41,13 @@ from dos_sentinel.ingestion import DataSource, Processor, Metric, SignalType
 # 1. Define a custom data source
 class RandomMetricSource(DataSource):
     """Generates random metrics for demonstration."""
-    
+
     async def connect(self):
         print("Connected to random metric source")
-        
+
     async def disconnect(self):
         print("Disconnected from random metric source")
-        
+
     async def stream_signals(self) -> AsyncGenerator[Metric, None]:
         while True:
             yield Metric(
@@ -62,10 +62,10 @@ class RandomMetricSource(DataSource):
 # 2. Define a custom processor
 class ThresholdAlertProcessor(Processor):
     """Generates alerts when metrics exceed thresholds."""
-    
+
     def __init__(self, threshold: float = 90.0):
         self.threshold = threshold
-        
+
     async def process(self, signal: Metric) -> Optional[Metric]:
         if signal.value > self.threshold:
             print(f"🚨 Alert: {signal.name} = {signal.value}{signal.unit} "
@@ -76,7 +76,7 @@ class ThresholdAlertProcessor(Processor):
 async def main():
     source = RandomMetricSource({})
     processor = ThresholdAlertProcessor(threshold=85.0)
-    
+
     async with source:
         async for signal in source.stream_signals():
             await processor(signal)
@@ -97,15 +97,15 @@ class CustomSource(DataSource):
     def __init__(self, config):
         super().__init__(config)
         # Initialize your source here
-        
+
     async def connect(self):
         # Connect to your data source
         pass
-        
+
     async def disconnect(self):
         # Clean up resources
         pass
-        
+
     async def stream_signals(self) -> AsyncGenerator[Signal, None]:
         while self.running:
             # Yield signals from your source
@@ -122,7 +122,7 @@ class CustomProcessor(Processor):
     def __init__(self, config):
         super().__init__(config)
         # Initialize your processor
-        
+
     async def process(self, signal: Signal) -> Optional[Signal]:
         # Process the signal
         return signal  # Return None to filter out

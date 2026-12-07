@@ -15,7 +15,7 @@ Found a security problem? Please **don't** open a public issue. See [SECURITY.md
 
 ## Development setup
 
-You need Python 3.9 or newer and Git.
+You need Python 3.10 or newer and Git.
 
 ```bash
 # Fork the repo on GitHub, then:
@@ -23,6 +23,7 @@ git clone https://github.com/<your-username>/Dependency-OPS-Sentinel.git
 cd Dependency-OPS-Sentinel
 python3 -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
 pip install -e ".[dev]"            # add ",viz" if you work on figures or core/rca
+pre-commit install                 # format and check files on every commit
 ```
 
 PyTorch is a large download. If you only need CPU builds, install it first with `pip install torch --index-url https://download.pytorch.org/whl/cpu`. See [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) for the optional extras.
@@ -62,15 +63,15 @@ python simulations/monitor_simulation.py --duration 1   # in a second terminal
 ### Checks
 
 ```bash
-pytest                                  # tests, with coverage
-black path/to/changed_file.py           # formatting (line length 100)
-isort path/to/changed_file.py           # import order
-flake8 path/to/changed_file.py          # lint
+pytest                       # tests, with coverage
+pre-commit run --all-files   # black, isort, flake8 and file hygiene checks
 ```
 
-The existing code isn't fully formatted yet, so run the formatters **only on files you change**. That keeps your diff reviewable. A repo-wide formatting pass and CI checks are planned.
+CI runs the same checks on every pull request: pre-commit, the test suite on Python 3.10–3.13 (plus macOS and Windows on 3.12), and a package build that installs the wheel and starts the API. All of them must pass before merging.
 
-`mypy src` is useful but not yet required to pass. Some existing tests are known to fail; please make sure you don't add new failures, and mention in your PR if you fixed any.
+flake8 currently enforces only bug-level checks (syntax errors, undefined names); the stricter style rules will be turned on as existing warnings are cleaned up. `mypy src` is useful but not yet required.
+
+Benchmarks are skipped by default; run them with `pytest tests/benchmark --benchmark-only`.
 
 ## Coding guidelines
 

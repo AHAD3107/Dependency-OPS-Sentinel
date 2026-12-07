@@ -1,84 +1,105 @@
-# tests/chaos/test_cascading_failures.py
+"""Failure injection, alert suppression and model drift tests."""
+
+from datetime import datetime, timedelta
+
+import numpy as np
+import pandas as pd
 import pytest
-from dos_sentinel.core.simulation import MicroserviceSimulator, ServiceType, FailureMode
+from sklearn.linear_model import LogisticRegression
+
 from dos_sentinel.core.alerting.alert_manager import AlertManager
-import time
+from dos_sentinel.core.model_monitor import ModelMonitor
+from dos_sentinel.core.simulation import FailureMode, MicroserviceSimulator
+
 
 @pytest.fixture
-def setup_simulator():
-    return MicroserviceSimulator(num_services=5)
+def sim():
+    return MicroserviceSimulator(num_services=10, seed=42)
 
-def test_cascading_failure(setup_simulator):
-    """Test that a failure in one service can cascade to dependent services."""
-    sim = setup_simulator
-    alert_manager = AlertManager()
-    
-    # Inject failure in a random service
-    failed_service = random.choice(list(sim.services.values()))
-    failed_service.health = 0.0  # Complete failure
-    
-    # Simulate traffic
-    affected_services = set()
-    for _ in range(100):  # Simulate 100 requests
-        try:
-            sim.process_request("web")  # Start from web service
-        except Exception as e:
-            # Track which services were affected by the failure
-            affected_services.add(str(e).split()[-1])  # Extract service name
-            
-    # Verify that dependent services were affected
-    assert len(affected_services) > 1, "Failure did not cascade to dependent services"
-    
-    # Verify alerts were generated
-    assert len(alert_manager.alerts) >= 1, "No alerts were generated for the failure"
+
+def _dependency_pair(sim):
+    """Return (dependent_service, dependency) for some edge in the service graph."""
+    for name, service in sim.service_registry.items():
+        if service.dependencies:
+            return name, service.dependencies[0]
+    pytest.fail("simulator generated no dependencies")
+
+
+def test_injected_failure_is_visible_to_dependents(sim):
+    """A failure in one service shows up in the health of services that depend on it."""
+    dependent, dependency = _dependency_pair(sim)
+
+    assert sim.inject_failure(dependency, FailureMode.CASCADING_FAILURE, timedelta(minutes=5))
+
+    assert sim.get_service_health(dependency)["status"] == "degraded"
+    dep_status = {
+        d["name"]: d["status"] for d in sim.get_service_health(dependent)["dependencies_status"]
+    }
+    assert dep_status[dependency] == "degraded"
+
+    system = sim.get_system_health()
+    assert system["healthy_services"] == system["total_services"] - 1
+
+
+def test_inject_failure_rejects_unknown_service(sim):
+    assert sim.inject_failure("no-such-service", FailureMode.ERROR_RATE) is False
+
 
 def test_alert_suppression():
-    """Test that alert suppression works as expected."""
+    """Alerts matching an active suppression rule are dropped; others are kept."""
     alert_manager = AlertManager()
-    
-    # Add a suppression rule for test alerts during this test
     alert_manager.add_suppression_rule(
         name="test_alert",
         conditions={"test": True},
-        until=datetime.now() + timedelta(minutes=5)
+        until=datetime.now() + timedelta(minutes=5),
     )
-    
-    # Try to add an alert that should be suppressed
-    alert = alert_manager.add_alert(
+
+    suppressed = alert_manager.add_alert(
         name="test_alert",
         severity="warning",
         message="This should be suppressed",
-        metadata={"test": True}
+        metadata={"test": True},
     )
-    
-    assert alert is None, "Alert was not suppressed as expected"
-    
-    # Add a different alert that shouldn't be suppressed
-    alert = alert_manager.add_alert(
+    assert suppressed is None, "Alert was not suppressed as expected"
+
+    kept = alert_manager.add_alert(
         name="test_alert",
         severity="warning",
         message="This should not be suppressed",
-        metadata={"test": False}
+        metadata={"test": False},
     )
-    
-    assert alert is not None, "Valid alert was incorrectly suppressed"
+    assert kept is not None, "Valid alert was incorrectly suppressed"
+
+
+def _dataset(rng, n=400, shift=0.0):
+    x1 = rng.normal(0, 1, n) + shift
+    x2 = rng.normal(0, 1, n)
+    y = (x1 + x2 > shift).astype(int)
+    return pd.DataFrame({"feature1": x1, "feature2": x2, "target": y})
+
 
 def test_model_drift_detection():
-    """Test that model drift is detected and triggers retraining."""
-    # Setup model and monitor
-    model = ...  # Your model here
-    reference_data = ...  # Reference dataset
-    monitor = ModelMonitor(
-        model=model,
-        reference_data=reference_data,
-        target_column="target"
-    )
-    
-    # Create drifted data
-    drifted_data = reference_data.copy()
-    drifted_data["feature1"] = drifted_data["feature1"] * 1.5  # Introduce drift
-    
-    # Check for drift
-    drift_detected, _ = monitor.check_drift(drifted_data)
-    
+    """Shifting a feature's distribution is reported as drift; identical data is not."""
+    rng = np.random.default_rng(0)
+    reference = _dataset(rng)
+    model = LogisticRegression().fit(reference[["feature1", "feature2"]], reference["target"])
+    monitor = ModelMonitor(model=model, reference_data=reference, target_column="target")
+
+    no_drift, score_same = monitor.check_drift(reference.copy())
+    assert not no_drift
+    assert score_same == pytest.approx(0.0)
+
+    drifted = reference.copy()
+    drifted["feature1"] = drifted["feature1"] + 3.0
+    drift_detected, score = monitor.check_drift(drifted)
     assert drift_detected, "Drift was not detected in the data"
+    assert score > monitor.drift_threshold
+
+
+def test_generate_metrics_survives_incidents(sim):
+    """Spontaneous incidents must not crash metric generation (regression test)."""
+    for service in sim.service_registry.values():
+        service.failure_rate = 1.0  # force an incident on every service
+    metrics = sim.generate_metrics(datetime(2025, 1, 6, 12, 0))
+    assert metrics
+    assert sim.active_incidents

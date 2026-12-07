@@ -1,0 +1,5 @@
+# Bulk formatting commits; hide them from `git blame`.
+# GitHub uses this file automatically. Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format the codebase with black and isort
+5bb9b198db78a7e4a700fded7946ca0e3b596821

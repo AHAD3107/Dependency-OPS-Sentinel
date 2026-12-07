@@ -5,19 +5,21 @@ This module handles loading configuration from YAML files and environment variab
 with validation and type checking.
 """
 
-import os
-import yaml
-from pathlib import Path
-from typing import Any, Dict, Optional, List
-from pydantic import BaseModel, Field, validator, ValidationError
-from dotenv import load_dotenv
 import logging
+import os
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import yaml
+from dotenv import load_dotenv
+from pydantic import BaseModel, Field, ValidationError, validator
 
 logger = logging.getLogger(__name__)
 
 
 class AppConfig(BaseModel):
     """Application configuration."""
+
     name: str = "Dependency Ops Sentinel"
     environment: str = Field(default="development", pattern="^(development|staging|production)$")
     log_level: str = Field(default="INFO", pattern="^(DEBUG|INFO|WARNING|ERROR|CRITICAL)$")
@@ -40,22 +42,24 @@ class AuthConfig(BaseModel):
     ``GET /collect-metrics``) require an ``X-API-Key`` header matching ``api_key``.
     Set the key with the ``AUTH_API_KEY`` environment variable rather than in YAML.
     """
+
     enabled: bool = False
     api_key: Optional[str] = None
     secret_key: str = DEFAULT_SECRET_KEY
     algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=30, ge=1)
-    
-    @validator('secret_key')
+
+    @validator("secret_key")
     def validate_secret_key(cls, v, values):
         """Validate secret key in production."""
-        if values.get('enabled') and v == DEFAULT_SECRET_KEY:
+        if values.get("enabled") and v == DEFAULT_SECRET_KEY:
             logger.warning("Using default secret key in production is insecure!")
         return v
 
 
 class DatabaseConfig(BaseModel):
     """Database configuration."""
+
     url: str = "sqlite:///./dos.db"
     echo_sql: bool = False
     pool_size: int = Field(default=10, ge=1)
@@ -66,6 +70,7 @@ class DatabaseConfig(BaseModel):
 
 class KubernetesConfig(BaseModel):
     """Kubernetes integration configuration."""
+
     enabled: bool = False
     in_cluster: bool = False
     config_file: str = "~/.kube/config"
@@ -76,6 +81,7 @@ class KubernetesConfig(BaseModel):
 
 class CloudMetricsConfig(BaseModel):
     """Cloud metrics configuration."""
+
     enabled: bool = False
     provider: str = Field(default="aws", pattern="^(aws|azure|gcp)$")
     regions: List[str] = ["us-east-1"]
@@ -85,30 +91,40 @@ class CloudMetricsConfig(BaseModel):
 
 class AlertingConfig(BaseModel):
     """Alerting configuration."""
+
     enabled: bool = False
     default_notification_channels: List[str] = []
 
 
 class MLModelsConfig(BaseModel):
     """Machine learning models configuration."""
-    
+
     class ModelConfig(BaseModel):
         model_path: str
         threshold: float = Field(default=0.85, ge=0.0, le=1.0)
         retrain_interval: int = Field(default=86400, ge=1)
-    
+
     class RCAModelConfig(BaseModel):
         model_path: str
         confidence_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
-    
+
     class AnalyzerConfig(BaseModel):
         """Configuration for dependency graph analyzer."""
-        num_nodes: int = Field(default=10, ge=1, description="Number of services/nodes in dependency graph")
+
+        num_nodes: int = Field(
+            default=10, ge=1, description="Number of services/nodes in dependency graph"
+        )
         input_dim: int = Field(default=10, ge=1, description="Dimension of input features per node")
-        hidden_dim: int = Field(default=128, ge=1, description="Hidden dimension for neural networks")
-        window_size: int = Field(default=60, ge=1, description="Time window size for metrics buffer")
-        use_specialized_gat: bool = Field(default=False, description="Use specialized GAT with multi-type attention heads")
-    
+        hidden_dim: int = Field(
+            default=128, ge=1, description="Hidden dimension for neural networks"
+        )
+        window_size: int = Field(
+            default=60, ge=1, description="Time window size for metrics buffer"
+        )
+        use_specialized_gat: bool = Field(
+            default=False, description="Use specialized GAT with multi-type attention heads"
+        )
+
     anomaly_detection: ModelConfig = ModelConfig(model_path="models/anomaly_detection.pt")
     root_cause_analysis: RCAModelConfig = RCAModelConfig(model_path="models/root_cause.pt")
     analyzer: AnalyzerConfig = AnalyzerConfig()
@@ -116,26 +132,27 @@ class MLModelsConfig(BaseModel):
 
 class CacheConfig(BaseModel):
     """Caching configuration."""
+
     enabled: bool = False
     backend: str = Field(default="inmemory", pattern="^(redis|inmemory)$")
     ttl: int = Field(default=300, ge=1)
     redis_url: Optional[str] = None
-    
-    @validator('redis_url')
+
+    @validator("redis_url")
     def validate_redis_url(cls, v, values):
         """Validate redis_url when backend is redis."""
-        if values.get('backend') == 'redis' and values.get('enabled') and not v:
+        if values.get("backend") == "redis" and values.get("enabled") and not v:
             raise ValueError("redis_url is required when backend is 'redis' and cache is enabled")
         return v
 
 
 class MonitoringConfig(BaseModel):
     """Monitoring configuration."""
-    
+
     class PrometheusConfig(BaseModel):
         enabled: bool = False
         port: int = Field(default=9090, ge=1, le=65535)
-    
+
     prometheus: PrometheusConfig = PrometheusConfig()
     health_check_interval: int = Field(default=30, ge=1)
     metrics_prefix: str = "dos_"
@@ -143,6 +160,7 @@ class MonitoringConfig(BaseModel):
 
 class RateLimitingConfig(BaseModel):
     """Rate limiting configuration."""
+
     enabled: bool = False
     storage_url: Optional[str] = None
     rate_limit: str = "100/minute"
@@ -150,6 +168,7 @@ class RateLimitingConfig(BaseModel):
 
 class FeaturesConfig(BaseModel):
     """Feature flags configuration."""
+
     enable_auto_remediation: bool = False
     enable_advanced_analytics: bool = True
     enable_anomaly_detection: bool = True
@@ -158,6 +177,7 @@ class FeaturesConfig(BaseModel):
 
 class OpenAPIConfig(BaseModel):
     """OpenAPI documentation configuration."""
+
     title: str = "Dependency Ops Sentinel API"
     description: str = "API documentation for Dependency Ops Sentinel"
     version: str = "1.0.0"
@@ -165,6 +185,7 @@ class OpenAPIConfig(BaseModel):
 
 class Config(BaseModel):
     """Main configuration class."""
+
     app: AppConfig = AppConfig()
     auth: AuthConfig = AuthConfig()
     database: DatabaseConfig = DatabaseConfig()
@@ -177,9 +198,10 @@ class Config(BaseModel):
     rate_limiting: RateLimitingConfig = RateLimitingConfig()
     features: FeaturesConfig = FeaturesConfig()
     openapi: OpenAPIConfig = OpenAPIConfig()
-    
+
     class Config:
         """Pydantic config."""
+
         validate_assignment = True
 
     def security_problems(self) -> List[str]:
@@ -201,16 +223,16 @@ class Config(BaseModel):
 def load_config(config_file: Optional[str] = None, env_file: Optional[str] = None) -> Config:
     """
     Load configuration from YAML file and environment variables.
-    
+
     Environment variables take precedence over YAML configuration.
-    
+
     Args:
         config_file: Path to YAML configuration file. If None, looks for config.yaml
         env_file: Path to .env file. If None, looks for .env
-        
+
     Returns:
         Config: Validated configuration object
-        
+
     Raises:
         ValidationError: If configuration is invalid
         FileNotFoundError: If config file doesn't exist
@@ -220,25 +242,25 @@ def load_config(config_file: Optional[str] = None, env_file: Optional[str] = Non
         load_dotenv(env_file)
     else:
         load_dotenv()  # Load from .env if it exists
-    
+
     # Determine config file path
     if config_file is None:
-        config_file = os.getenv('CONFIG_FILE', 'config.yaml')
-    
+        config_file = os.getenv("CONFIG_FILE", "config.yaml")
+
     config_path = Path(config_file)
-    
+
     # Load YAML configuration
     config_dict = {}
     if config_path.exists():
         logger.info(f"Loading configuration from {config_path}")
-        with open(config_path, 'r') as f:
+        with open(config_path, "r") as f:
             config_dict = yaml.safe_load(f) or {}
     else:
         logger.warning(f"Configuration file {config_path} not found, using defaults")
-    
+
     # Override with environment variables
     config_dict = _override_with_env_vars(config_dict)
-    
+
     # Validate and create config object
     try:
         config = Config(**config_dict)
@@ -252,75 +274,87 @@ def load_config(config_file: Optional[str] = None, env_file: Optional[str] = Non
 def _override_with_env_vars(config_dict: Dict[str, Any]) -> Dict[str, Any]:
     """
     Override configuration with environment variables.
-    
+
     Environment variable naming convention:
     - Section names are uppercase
     - Nested keys use underscores
     - Example: APP_HOST, K8S_ENABLED, CLOUD_PROVIDER
     """
     # App settings
-    if 'app' not in config_dict:
-        config_dict['app'] = {}
-    config_dict['app']['environment'] = os.getenv('APP_ENV', config_dict['app'].get('environment', 'development'))
-    config_dict['app']['host'] = os.getenv('APP_HOST', config_dict['app'].get('host', '127.0.0.1'))
-    config_dict['app']['port'] = int(os.getenv('APP_PORT', config_dict['app'].get('port', 8000)))
-    config_dict['app']['log_level'] = os.getenv('APP_LOG_LEVEL', config_dict['app'].get('log_level', 'INFO'))
-    config_dict['app']['debug'] = os.getenv('APP_DEBUG', str(config_dict['app'].get('debug', False))).lower() == 'true'
-    if os.getenv('APP_CORS_ORIGINS'):
-        config_dict['app']['cors_origins'] = [
-            o.strip() for o in os.getenv('APP_CORS_ORIGINS').split(',') if o.strip()
+    if "app" not in config_dict:
+        config_dict["app"] = {}
+    config_dict["app"]["environment"] = os.getenv(
+        "APP_ENV", config_dict["app"].get("environment", "development")
+    )
+    config_dict["app"]["host"] = os.getenv("APP_HOST", config_dict["app"].get("host", "127.0.0.1"))
+    config_dict["app"]["port"] = int(os.getenv("APP_PORT", config_dict["app"].get("port", 8000)))
+    config_dict["app"]["log_level"] = os.getenv(
+        "APP_LOG_LEVEL", config_dict["app"].get("log_level", "INFO")
+    )
+    config_dict["app"]["debug"] = (
+        os.getenv("APP_DEBUG", str(config_dict["app"].get("debug", False))).lower() == "true"
+    )
+    if os.getenv("APP_CORS_ORIGINS"):
+        config_dict["app"]["cors_origins"] = [
+            o.strip() for o in os.getenv("APP_CORS_ORIGINS").split(",") if o.strip()
         ]
-    
+
     # Auth settings
-    if 'auth' not in config_dict:
-        config_dict['auth'] = {}
-    if os.getenv('AUTH_SECRET_KEY'):
-        config_dict['auth']['secret_key'] = os.getenv('AUTH_SECRET_KEY')
-    if os.getenv('AUTH_ENABLED'):
-        config_dict['auth']['enabled'] = os.getenv('AUTH_ENABLED').lower() == 'true'
-    if os.getenv('AUTH_API_KEY'):
-        config_dict['auth']['api_key'] = os.getenv('AUTH_API_KEY')
-    
+    if "auth" not in config_dict:
+        config_dict["auth"] = {}
+    if os.getenv("AUTH_SECRET_KEY"):
+        config_dict["auth"]["secret_key"] = os.getenv("AUTH_SECRET_KEY")
+    if os.getenv("AUTH_ENABLED"):
+        config_dict["auth"]["enabled"] = os.getenv("AUTH_ENABLED").lower() == "true"
+    if os.getenv("AUTH_API_KEY"):
+        config_dict["auth"]["api_key"] = os.getenv("AUTH_API_KEY")
+
     # Database settings
-    if 'database' not in config_dict:
-        config_dict['database'] = {}
-    if os.getenv('DATABASE_URL'):
-        config_dict['database']['url'] = os.getenv('DATABASE_URL')
-    
+    if "database" not in config_dict:
+        config_dict["database"] = {}
+    if os.getenv("DATABASE_URL"):
+        config_dict["database"]["url"] = os.getenv("DATABASE_URL")
+
     # Kubernetes settings
-    if 'kubernetes' not in config_dict:
-        config_dict['kubernetes'] = {}
-    if os.getenv('K8S_ENABLED'):
-        config_dict['kubernetes']['enabled'] = os.getenv('K8S_ENABLED').lower() == 'true'
-    if os.getenv('K8S_NAMESPACE'):
-        config_dict['kubernetes']['namespaces'] = [os.getenv('K8S_NAMESPACE')]
-    
+    if "kubernetes" not in config_dict:
+        config_dict["kubernetes"] = {}
+    if os.getenv("K8S_ENABLED"):
+        config_dict["kubernetes"]["enabled"] = os.getenv("K8S_ENABLED").lower() == "true"
+    if os.getenv("K8S_NAMESPACE"):
+        config_dict["kubernetes"]["namespaces"] = [os.getenv("K8S_NAMESPACE")]
+
     # Cloud metrics settings
-    if 'cloud_metrics' not in config_dict:
-        config_dict['cloud_metrics'] = {}
-    if os.getenv('CLOUD_PROVIDER'):
-        config_dict['cloud_metrics']['provider'] = os.getenv('CLOUD_PROVIDER')
-    if os.getenv('CLOUD_REGIONS'):
-        config_dict['cloud_metrics']['regions'] = os.getenv('CLOUD_REGIONS').split(',')
-    if os.getenv('CLOUD_METRICS_ENABLED'):
-        config_dict['cloud_metrics']['enabled'] = os.getenv('CLOUD_METRICS_ENABLED').lower() == 'true'
-    
+    if "cloud_metrics" not in config_dict:
+        config_dict["cloud_metrics"] = {}
+    if os.getenv("CLOUD_PROVIDER"):
+        config_dict["cloud_metrics"]["provider"] = os.getenv("CLOUD_PROVIDER")
+    if os.getenv("CLOUD_REGIONS"):
+        config_dict["cloud_metrics"]["regions"] = os.getenv("CLOUD_REGIONS").split(",")
+    if os.getenv("CLOUD_METRICS_ENABLED"):
+        config_dict["cloud_metrics"]["enabled"] = (
+            os.getenv("CLOUD_METRICS_ENABLED").lower() == "true"
+        )
+
     # Cache settings
-    if 'cache' not in config_dict:
-        config_dict['cache'] = {}
-    if os.getenv('REDIS_URL'):
-        config_dict['cache']['redis_url'] = os.getenv('REDIS_URL')
-    if os.getenv('REDIS_ENABLED'):
-        config_dict['cache']['enabled'] = os.getenv('REDIS_ENABLED').lower() == 'true'
-    
+    if "cache" not in config_dict:
+        config_dict["cache"] = {}
+    if os.getenv("REDIS_URL"):
+        config_dict["cache"]["redis_url"] = os.getenv("REDIS_URL")
+    if os.getenv("REDIS_ENABLED"):
+        config_dict["cache"]["enabled"] = os.getenv("REDIS_ENABLED").lower() == "true"
+
     # Feature flags
-    if 'features' not in config_dict:
-        config_dict['features'] = {}
-    if os.getenv('FEATURE_AUTO_REMEDIATION'):
-        config_dict['features']['enable_auto_remediation'] = os.getenv('FEATURE_AUTO_REMEDIATION').lower() == 'true'
-    if os.getenv('FEATURE_ANOMALY_DETECTION'):
-        config_dict['features']['enable_anomaly_detection'] = os.getenv('FEATURE_ANOMALY_DETECTION').lower() == 'true'
-    
+    if "features" not in config_dict:
+        config_dict["features"] = {}
+    if os.getenv("FEATURE_AUTO_REMEDIATION"):
+        config_dict["features"]["enable_auto_remediation"] = (
+            os.getenv("FEATURE_AUTO_REMEDIATION").lower() == "true"
+        )
+    if os.getenv("FEATURE_ANOMALY_DETECTION"):
+        config_dict["features"]["enable_anomaly_detection"] = (
+            os.getenv("FEATURE_ANOMALY_DETECTION").lower() == "true"
+        )
+
     return config_dict
 
 
@@ -331,7 +365,7 @@ _config: Optional[Config] = None
 def get_config() -> Config:
     """
     Get the global configuration instance.
-    
+
     Returns:
         Config: Global configuration object
     """
@@ -344,11 +378,11 @@ def get_config() -> Config:
 def reload_config(config_file: Optional[str] = None, env_file: Optional[str] = None) -> Config:
     """
     Reload configuration from files.
-    
+
     Args:
         config_file: Path to YAML configuration file
         env_file: Path to .env file
-        
+
     Returns:
         Config: Reloaded configuration object
     """

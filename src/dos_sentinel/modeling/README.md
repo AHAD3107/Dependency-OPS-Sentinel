@@ -132,7 +132,7 @@ class MyCustomModel(BaseModel):
         # Initialize your model layers here
         self.layer1 = nn.Linear(config.input_dim, config.hidden_dim)
         self.layer2 = nn.Linear(config.hidden_dim, config.output_dim)
-    
+
     def forward(self, x):
         # Define forward pass
         x = torch.relu(self.layer1(x))
@@ -151,15 +151,15 @@ for epoch in range(config.epochs):
     model.train()
     for batch in train_loader:
         loss = trainer.train_step(batch)
-    
+
     # Validation
     model.eval()
     with torch.no_grad():
         val_loss = trainer.validate(val_loader)
-    
+
     # Log metrics
     trainer.log_metrics(epoch, {'train_loss': loss, 'val_loss': val_loss})
-    
+
     # Save checkpoint
     if trainer.should_save_checkpoint():
         trainer.save_checkpoint()

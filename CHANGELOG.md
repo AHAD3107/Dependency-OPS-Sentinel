@@ -13,9 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Production safety check: with `APP_ENV=production` the server refuses to start with unsafe settings (#8).
 - Optional dependency groups: `viz`, `modeling`, `dev`, `docs`, `all` (#7).
 - Documentation index (`docs/README.md`) and a single dashboard guide (`docs/DASHBOARD.md`) (#6).
-- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue and pull request templates.
+- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue and pull request templates (#9).
+- GitHub Actions CI (pre-commit, tests on Python 3.10–3.13 and macOS/Windows, package build), CodeQL, Dependabot and pre-commit hooks.
 
 ### Changed
+- **Breaking:** Python 3.10 or newer is required (3.9 is end-of-life).
+- Code formatted with black and isort across the repository.
+- Docker image uses Python 3.12 and CPU-only PyTorch.
 - **Breaking:** the package is now published as `dependency-ops-sentinel` and imported as `dos_sentinel` (was `dos`). Update imports and run the server with `uvicorn dos_sentinel.api.app:app` (#7).
 - **Breaking:** automated remediation is opt-in. `DependencyGraphAnalyzer` only remediates when created with `auto_remediate=True` and explicit `remediation_actions`; the built-in `systemctl restart` action was removed and is available as `example_systemd_restart_action()` (#8).
 - `pyproject.toml` is the single source of dependencies; `setup.py` and `requirements*.txt` were removed. Unused core dependencies (kafka-python, redis, kubernetes, prometheus-client, pytorch-lightning) were dropped (#7).
@@ -24,6 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Repository reorganized into `scripts/`, `paper/`, `docs/images/` and `simulations/` (#6).
 
 ### Fixed
+- `dos_sentinel.modeling` could not be imported (syntax errors, missing imports and package files).
+- The microservice simulator crashed whenever a spontaneous incident started.
+- `core.rca.advanced_rca` referenced `StandardScaler` and `RandomForestRegressor` without importing them.
+- Stale tests that targeted removed or renamed APIs were rewritten.
 - `pip install .` did not install any dependencies (#7).
 - The full configuration, including the secret key, was written to the startup log (#8).
 - API error responses exposed internal exception messages (#8).

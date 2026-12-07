@@ -1,19 +1,22 @@
 # src/dos_sentinel/core/model_monitor.py
-import numpy as np
-from typing import Dict, List, Optional, Tuple
-from datetime import datetime, timedelta
-from dataclasses import dataclass
-import pandas as pd
-from sklearn.metrics import accuracy_score, precision_score, recall_score
 import logging
 import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Dict, List, Optional, Tuple
+
 import joblib
-from sklearn.model_selection import train_test_split
+import numpy as np
+import pandas as pd
 from sklearn.exceptions import NotFittedError
+from sklearn.metrics import accuracy_score, precision_score, recall_score
+from sklearn.model_selection import train_test_split
+
 
 @dataclass
 class ModelMetrics:
     """Container for model performance metrics and drift information."""
+
     timestamp: datetime
     accuracy: float
     precision: float
@@ -24,14 +27,15 @@ class ModelMetrics:
     training_time: Optional[float] = None
     validation_score: Optional[float] = None
 
+
 class ModelMonitor:
     """
     Monitors model performance and handles automatic retraining.
-    
+
     This class tracks model performance metrics, detects data and concept drift,
     and manages the model retraining process with proper validation and fallback.
     """
-    
+
     def __init__(
         self,
         model,
@@ -41,11 +45,11 @@ class ModelMonitor:
         retrain_interval: int = 24 * 3600,  # 24 hours in seconds
         performance_metrics_window: int = 1000,
         min_validation_score: float = 0.7,
-        max_retries: int = 3
+        max_retries: int = 3,
     ):
         """
         Initialize the ModelMonitor.
-        
+
         Args:
             model: The machine learning model to monitor
             reference_data: Initial reference dataset for drift detection
@@ -68,119 +72,123 @@ class ModelMonitor:
         self.last_retrain_time = datetime.now()
         self.logger = logging.getLogger(__name__)
         self.logger.info("ModelMonitor initialized with %s model", model.__class__.__name__)
-        
+
     def check_drift(self, current_data: pd.DataFrame) -> Tuple[bool, float]:
         """
         Check for data and concept drift between reference and current data.
-        
+
         Args:
             current_data: Current batch of data to compare against reference
-            
+
         Returns:
             Tuple of (drift_detected, max_drift_score)
         """
         try:
             # Calculate data drift (using KL divergence or similar)
             data_drift = self._calculate_data_drift(current_data)
-            
+
             # Calculate prediction drift
             prediction_drift = self._calculate_prediction_drift(current_data)
-            
+
             # Check if drift exceeds threshold
             max_drift = max(data_drift, prediction_drift)
             drift_detected = max_drift > self.drift_threshold
-            
+
             self.logger.debug(
                 "Drift check - Data: %.4f, Prediction: %.4f, Threshold: %.4f",
-                data_drift, prediction_drift, self.drift_threshold
+                data_drift,
+                prediction_drift,
+                self.drift_threshold,
             )
-            
+
             return drift_detected, max_drift
-            
+
         except Exception as e:
             self.logger.error("Error in drift detection: %s", str(e), exc_info=True)
             return False, 0.0
-        
+
     def _calculate_data_drift(self, current_data: pd.DataFrame) -> float:
         """Calculate data drift between reference and current data."""
         try:
             # For simplicity, using mean absolute difference of feature means
             # In practice, use more sophisticated methods like KL divergence, KS test, etc.
-            ref_means = self.reference_data.drop(columns=[self.target_column]).mean(numeric_only=True)
+            ref_means = self.reference_data.drop(columns=[self.target_column]).mean(
+                numeric_only=True
+            )
             curr_means = current_data.drop(columns=[self.target_column]).mean(numeric_only=True)
             drift = (ref_means - curr_means).abs().mean()
             return float(drift)
         except Exception as e:
             self.logger.error("Error calculating data drift: %s", str(e))
             return 0.0
-        
+
     def _calculate_prediction_drift(self, current_data: pd.DataFrame) -> float:
         """Calculate prediction drift between reference and current data."""
         try:
             X_ref = self.reference_data.drop(columns=[self.target_column])
             y_ref = self.reference_data[self.target_column]
-            
+
             X_curr = current_data.drop(columns=[self.target_column])
             y_curr = current_data[self.target_column]
-            
+
             # Get predictions
             y_pred_ref = self.model.predict(X_ref)
             y_pred_curr = self.model.predict(X_curr)
-            
+
             # Calculate performance metrics
             ref_accuracy = accuracy_score(y_ref, y_pred_ref)
             curr_accuracy = accuracy_score(y_curr, y_pred_curr)
-            
+
             return float(abs(ref_accuracy - curr_accuracy))
-            
+
         except Exception as e:
             self.logger.error("Error calculating prediction drift: %s", str(e))
             return 0.0
-        
+
     def update_metrics(
         self,
         X: pd.DataFrame,
         y_true: np.ndarray,
         y_pred: np.ndarray,
-        current_data: Optional[pd.DataFrame] = None
+        current_data: Optional[pd.DataFrame] = None,
     ) -> ModelMetrics:
         """
         Update model metrics and check for retraining.
-        
+
         Args:
             X: Feature matrix used for predictions
             y_true: True target values
             y_pred: Model predictions
             current_data: Optional current data batch for drift detection
-            
+
         Returns:
             ModelMetrics: Updated metrics
         """
         try:
             # Calculate performance metrics
             accuracy = accuracy_score(y_true, y_pred)
-            precision = precision_score(y_true, y_pred, average='weighted', zero_division=0)
-            recall = recall_score(y_true, y_pred, average='weighted', zero_division=0)
-            
+            precision = precision_score(y_true, y_pred, average="weighted", zero_division=0)
+            recall = recall_score(y_true, y_pred, average="weighted", zero_division=0)
+
             # Calculate drift if current data is provided
             drift_score = None
             data_drift = None
             prediction_drift = None
-            
+
             if current_data is not None:
                 drift_detected, drift_score = self.check_drift(current_data)
                 data_drift = self._calculate_data_drift(current_data)
                 prediction_drift = self._calculate_prediction_drift(current_data)
-                
+
                 # Check if retraining is needed
                 current_time = datetime.now()
                 time_since_retrain = (current_time - self.last_retrain_time).total_seconds()
-                
-                if (drift_detected or time_since_retrain > self.retrain_interval):
+
+                if drift_detected or time_since_retrain > self.retrain_interval:
                     retrain_success = self._retrain_model(X, y_true)
                     if not retrain_success:
                         self.logger.warning("Model retraining was not successful")
-            
+
             # Store metrics
             metrics = ModelMetrics(
                 timestamp=datetime.now(),
@@ -189,32 +197,32 @@ class ModelMonitor:
                 recall=recall,
                 drift_score=drift_score,
                 data_drift=data_drift,
-                prediction_drift=prediction_drift
+                prediction_drift=prediction_drift,
             )
-            
+
             self.metrics_history.append(metrics)
-            
+
             # Keep only the most recent metrics
             if len(self.metrics_history) > self.performance_metrics_window:
                 self.metrics_history.pop(0)
-                
+
             return metrics
-            
+
         except Exception as e:
             self.logger.error("Error updating metrics: %s", str(e), exc_info=True)
             raise
-    
+
     def _retrain_model(self, X: pd.DataFrame, y: np.ndarray) -> bool:
         """
         Retrain the model with new data using a robust training pipeline.
-        
+
         Args:
             X: Features for training
             y: Target values
-            
+
         Returns:
             bool: True if retraining was successful, False otherwise
-            
+
         Raises:
             RuntimeError: If retraining fails with detailed error information
         """
@@ -224,96 +232,102 @@ class ModelMonitor:
         best_score = -1
         best_model = None
         training_start_time = time.time()
-        
+
         self.logger.info("Starting model retraining process...")
-        
+
         try:
             # 1. Data validation
             if X.empty or len(y) == 0:
                 raise ValueError("Empty training data provided")
-                
+
             if len(X) != len(y):
                 raise ValueError(f"Feature and target length mismatch: {len(X)} vs {len(y)}")
-                
+
             # 2. Create train/validation split
             X_train, X_val, y_train, y_val = train_test_split(
                 X, y, test_size=0.2, random_state=42, stratify=y
             )
-            
+
             # 3. Create model backup for rollback
             model_backup = joblib.dumps(self.model)
-            
+
             # 4. Retry mechanism
             while retry_count < self.max_retries and not retrain_successful:
                 try:
                     # 5. Train model
                     current_model = self.model
                     current_model.fit(X_train, y_train)
-                    
+
                     # 6. Validate model
                     y_pred = current_model.predict(X_val)
                     val_score = accuracy_score(y_val, y_pred)
-                    
+
                     # 7. Check if this is the best model so far
                     if val_score > best_score:
                         best_score = val_score
                         best_model = current_model
-                        
+
                     # 8. Check for significant improvement
                     if val_score > self.min_validation_score:
                         self.model = current_model
                         retrain_successful = True
                         self.logger.info(
-                            "Model retraining successful. Validation score: %.4f",
-                            val_score
+                            "Model retraining successful. Validation score: %.4f", val_score
                         )
                     else:
                         retry_count += 1
                         self.logger.warning(
                             "Retry %d/%d: Validation score %.4f below threshold %.4f",
-                            retry_count, self.max_retries, val_score, self.min_validation_score
+                            retry_count,
+                            self.max_retries,
+                            val_score,
+                            self.min_validation_score,
                         )
-                            
+
                 except Exception as e:
                     retry_count += 1
                     self.logger.error(
                         "Retry %d/%d failed: %s",
-                        retry_count, self.max_retries, str(e),
-                        exc_info=True
+                        retry_count,
+                        self.max_retries,
+                        str(e),
+                        exc_info=True,
                     )
-                    time.sleep(2 ** retry_count)  # Exponential backoff
-                    
+                    time.sleep(2**retry_count)  # Exponential backoff
+
             # 9. Final validation and cleanup
             if retrain_successful:
                 # Update reference data with new training data
-                self.reference_data = pd.concat([
-                    self.reference_data,
-                    X.assign(**{self.target_column: y})
-                ]).drop_duplicates().tail(10000)  # Keep most recent 10k samples
-                
+                self.reference_data = (
+                    pd.concat([self.reference_data, X.assign(**{self.target_column: y})])
+                    .drop_duplicates()
+                    .tail(10000)
+                )  # Keep most recent 10k samples
+
                 # Update retrain timestamp
                 self.last_retrain_time = datetime.now()
-                
+
                 # Log training metrics
                 training_time = time.time() - training_start_time
                 self.logger.info(
                     "Model retraining completed successfully in %.2f seconds. "
-                    "Validation score: %.4f", training_time, best_score
+                    "Validation score: %.4f",
+                    training_time,
+                    best_score,
                 )
-                
+
                 # Update metrics with training information
                 if self.metrics_history:
                     self.metrics_history[-1].training_time = training_time
                     self.metrics_history[-1].validation_score = best_score
-                
+
                 return True
             else:
                 # Restore from backup if all retries fail
                 if best_model is not None:
                     self.model = best_model
                     self.logger.warning(
-                        "Using best model from retry attempts with score: %.4f",
-                        best_score
+                        "Using best model from retry attempts with score: %.4f", best_score
                     )
                     return True
                 elif model_backup is not None:
@@ -322,39 +336,35 @@ class ModelMonitor:
                     return False
                 else:
                     raise RuntimeError("Model retraining failed and no backup available")
-                    
+
         except Exception as e:
-            self.logger.error(
-                "Critical error during model retraining: %s",
-                str(e), exc_info=True
-            )
+            self.logger.error("Critical error during model retraining: %s", str(e), exc_info=True)
             if model_backup is not None:
                 try:
                     self.model = joblib.loads(model_backup)
                     self.logger.info("Restored model from backup after critical error")
                 except Exception as backup_error:
                     self.logger.critical(
-                        "Failed to restore model from backup: %s",
-                        str(backup_error), exc_info=True
+                        "Failed to restore model from backup: %s", str(backup_error), exc_info=True
                     )
             raise RuntimeError(f"Model retraining failed: {str(e)}") from e
-    
+
     def get_performance_trends(self, window: int = 100) -> Dict[str, List[float]]:
         """
         Get performance trends over time.
-        
+
         Args:
             window: Number of most recent metrics to return
-            
+
         Returns:
             Dictionary containing lists of metrics over time
         """
         if not self.metrics_history:
             return {}
-            
+
         # Get the most recent metrics
         recent_metrics = self.metrics_history[-window:]
-        
+
         return {
             "timestamps": [m.timestamp for m in recent_metrics],
             "accuracy": [m.accuracy for m in recent_metrics],
@@ -364,5 +374,5 @@ class ModelMonitor:
             "data_drift": [m.data_drift or 0 for m in recent_metrics],
             "prediction_drift": [m.prediction_drift or 0 for m in recent_metrics],
             "training_time": [m.training_time or 0 for m in recent_metrics],
-            "validation_score": [m.validation_score or 0 for m in recent_metrics]
+            "validation_score": [m.validation_score or 0 for m in recent_metrics],
         }

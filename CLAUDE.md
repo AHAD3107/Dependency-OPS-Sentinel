@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Dependency Ops Sentinel (DOS) — a dependency monitoring and incident-response system combining graph neural networks, temporal models, and causal inference for anomaly detection, root cause analysis, and automated remediation across distributed services. Python 3.9+, packaged as `dependency-ops-sentinel` (import name `dos_sentinel`) using a `src/` layout.
+Dependency Ops Sentinel (DOS) — a dependency monitoring and incident-response system combining graph neural networks, temporal models, and causal inference for anomaly detection, root cause analysis, and automated remediation across distributed services. Python 3.10+, packaged as `dependency-ops-sentinel` (import name `dos_sentinel`) using a `src/` layout.
 
 ## Environment Setup
 
@@ -31,11 +31,12 @@ pytest                                   # full suite
 pytest tests/test_analyzer.py            # single file
 pytest tests/test_analyzer.py::TestX::test_y   # single test
 
-# Lint / format / type-check (line length is 100, isort uses the black profile)
-black src tests
-isort src tests
-flake8 src tests
-mypy src
+# Lint / format (line length 100, isort black profile) — same hooks CI runs
+pre-commit run --all-files
+mypy src          # not enforced yet
+
+# Benchmarks are skipped by default (--benchmark-skip in addopts)
+pytest tests/benchmark --benchmark-only
 
 # Docker stack (app + redis + prometheus + grafana)
 docker-compose up
@@ -69,6 +70,10 @@ The core engine lives in a single module, [src/dos_sentinel/core/analyzer.py](sr
 - **Ingestion** ([src/dos_sentinel/ingestion/](src/dos_sentinel/ingestion/)) — `DataIngestor` ABC with `KubernetesIngestor` / cloud-metrics subclasses, coordinated by `DataIngestionManager`. Current fetchers return **mock data**, not live cluster/cloud reads.
 - **Alerting** ([src/dos_sentinel/core/alerting/](src/dos_sentinel/core/alerting/)) — `AlertManager` with fingerprint-based dedup and time-window suppression, plus `EmailNotifier`/`SlackNotifier`/`PagerDutyNotifier` (only email is fully implemented). Notifiers are registered in `app.py` from `SMTP_*` env vars at startup.
 - **Modeling** ([src/dos_sentinel/modeling/](src/dos_sentinel/modeling/)) — a **separate, experimental** training stack (LSTM autoencoder, TCN, transformer) with its own `ModelTrainer` (TensorBoard logging, Adam/MSE), distributed DDP support, and dataset utilities. Independent of the live `core/analyzer.py` inference path. See `examples/modeling/train_example.py`.
+
+## CI
+
+`.github/workflows/ci.yml` runs pre-commit, pytest on Python 3.10–3.13 (plus macOS/Windows on 3.12) with CPU-only torch, and builds the wheel then starts the API from it. `codeql.yml` runs security analysis. flake8 only enforces `E9,F63,F7,F82` for now (see `.pre-commit-config.yaml`).
 
 ## Conventions
 

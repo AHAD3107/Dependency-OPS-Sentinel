@@ -123,7 +123,7 @@ external_services:
     enabled: false
     api_key: "your-pagerduty-api-key"
     service_id: "your-pagerduty-service-id"
-  
+
   # Example: Integration with OpsGenie
   opsgenie:
     enabled: false

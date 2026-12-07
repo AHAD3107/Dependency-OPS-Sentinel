@@ -211,7 +211,7 @@ The system maintains a sliding window of recent metrics for real-time analysis w
 \subsubsection{Static Analysis}
 Parsing Kubernetes manifests, Helm charts, and service mesh configurations to identify declared dependencies.
 
-\subsubsection{Dynamic Discovery}  
+\subsubsection{Dynamic Discovery}
 Analyzing network traffic patterns, distributed traces, and API gateway logs to infer runtime dependencies:
 
 \begin{equation}
@@ -226,7 +226,7 @@ def build_dependency_graph(self):
     G = nx.DiGraph()
     # Add nodes
     for service in self.services:
-        G.add_node(service.name, 
+        G.add_node(service.name,
                   criticality=service.criticality)
     # Add edges from traces
     for trace in self.trace_analyzer.get_dependencies():
@@ -249,23 +249,23 @@ class DependencyGNN(nn.Module):
     def __init__(self, input_dim, hidden_dim, output_dim):
         super().__init__()
         # Multi-head attention layers
-        self.conv1 = GATv2Conv(input_dim, hidden_dim, 
+        self.conv1 = GATv2Conv(input_dim, hidden_dim,
                                heads=4, concat=True)
-        self.conv2 = GATv2Conv(hidden_dim*4, hidden_dim, 
+        self.conv2 = GATv2Conv(hidden_dim*4, hidden_dim,
                                heads=4, concat=False)
         self.dropout = nn.Dropout(0.2)
         self.lin = nn.Linear(hidden_dim, output_dim)
-        
+
     def forward(self, x, edge_index, edge_attr=None):
         # First GAT layer with multi-head attention
         x = self.conv1(x, edge_index, edge_attr)
         x = F.elu(x)
         x = self.dropout(x)
-        
+
         # Second GAT layer
         x = self.conv2(x, edge_index, edge_attr)
         x = F.elu(x)
-        
+
         # Output layer
         return self.lin(x)
 \end{lstlisting}
@@ -323,15 +323,15 @@ class TemporalAnalyzer(nn.Module):
         self.attention = nn.MultiheadAttention(
             hidden_dim*2, num_heads=4)
         self.fc = nn.Linear(hidden_dim*2, 1)
-        
+
     def forward(self, x):
         # LSTM encoding
         lstm_out, (h_n, c_n) = self.lstm(x)
-        
+
         # Attention over time steps
         attn_out, attn_weights = self.attention(
             lstm_out, lstm_out, lstm_out)
-        
+
         # Anomaly score
         score = self.fc(attn_out[:, -1, :])
         return torch.sigmoid(score), attn_weights
@@ -358,12 +358,12 @@ class AdaptiveThreshold:
     def compute_threshold(self, window, context):
         median = np.median(window)
         mad = np.median(np.abs(window - median))
-        
+
         # Context adjustments
         hour_factor = self.hour_patterns[context.hour]
         day_factor = self.day_patterns[context.day]
         deploy_factor = 1.5 if context.recent_deploy else 1.0
-        
+
         threshold = median + self.lambda * mad * \
                    hour_factor * day_factor * deploy_factor
         return threshold
@@ -386,7 +386,7 @@ The complete detection pipeline processes streaming metrics:
     \ENDIF
     \STATE // Temporal analysis
     \STATE $s_{\text{temporal}} \leftarrow$ TemporalAnalyzer($B$)
-    \STATE // Graph analysis  
+    \STATE // Graph analysis
     \STATE $s_{\text{graph}} \leftarrow$ DependencyGNN($m_t$, $G$)
     \STATE // Combined score
     \STATE $s_{\text{final}} \leftarrow \alpha \cdot s_{\text{temporal}} + (1-\alpha) \cdot s_{\text{graph}}$
@@ -455,22 +455,22 @@ class RemediationEngine:
             'crashloop': self.rollback_deployment,
             'network_timeout': self.increase_timeout
         }
-    
+
     async def execute_action(self, incident):
         strategy = self.select_strategy(incident)
-        
+
         # Check preconditions
         if not self.check_preconditions(strategy, incident):
             return self.escalate_to_human()
-        
+
         # Execute with verification
         result = await strategy(incident)
-        
+
         # Verify success
         if not await self.verify_remediation(result):
             await self.rollback(strategy)
             return self.escalate_to_human()
-        
+
         return result
 \end{lstlisting}
 
@@ -521,10 +521,10 @@ The simulation environment generates realistic patterns:
 def generate_traffic(self, timestamp):
     hour = timestamp.hour
     day = timestamp.weekday()
-    
+
     # Base traffic
     base = 1000
-    
+
     # Diurnal pattern
     if 9 <= hour <= 17 and day < 5:  # Weekday business hours
         multiplier = 2.0 + 0.5 * sin((hour-9) * pi/8)
@@ -532,15 +532,15 @@ def generate_traffic(self, timestamp):
         multiplier = 0.3
     else:
         multiplier = 1.0
-    
+
     # Weekly pattern
     if day >= 5:  # Weekend
         multiplier *= 0.4
-    
+
     # Add noise and bursts
     noise = np.random.normal(0, 0.1)
     burst = 3.0 if random() < 0.01 else 1.0
-    
+
     return base * multiplier * burst + noise
 \end{lstlisting}
 
@@ -683,7 +683,7 @@ Performance characteristics as system scales:
 Key findings:
 \begin{itemize}
 \item Linear scaling up to 500 services
-\item Sub-100ms detection latency for graphs with 1000 nodes  
+\item Sub-100ms detection latency for graphs with 1000 nodes
 \item 1M metrics/second throughput with 8 CPU cores
 \item 70\% storage compression using time-series optimization
 \end{itemize}
