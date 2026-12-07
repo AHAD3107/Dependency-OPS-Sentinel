@@ -64,9 +64,12 @@ def start_api_server():
             "127.0.0.1",
             "--port",
             "8000",
+            "--log-level",
+            "warning",
         ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        # Don't capture output into a pipe nobody reads: once the pipe buffer fills,
+        # the server blocks. Warnings and errors still reach the terminal via stderr.
+        stdout=subprocess.DEVNULL,
     )
 
     # Wait for server to start
