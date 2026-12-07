@@ -16,12 +16,12 @@ training:
   checkpoint_dir: "checkpoints"
   log_dir: "logs"
   device: "auto"  # "auto" picks cuda when available, else cpu; or set "cuda" / "cpu"
-  
+
   # Data splitting ratios
   train_ratio: 0.8
   val_ratio: 0.1
   test_ratio: 0.1
-  
+
   # Logging intervals
   log_interval: 10
   save_interval: 5

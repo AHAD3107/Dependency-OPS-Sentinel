@@ -16,10 +16,4 @@ from .configs import ModelConfig, TrainingConfig
 from .data.dataset import DOSDataset
 from .trainer import ModelTrainer
 
-__all__ = [
-    'BaseModel',
-    'ModelConfig',
-    'TrainingConfig',
-    'DOSDataset',
-    'ModelTrainer'
-]
+__all__ = ["BaseModel", "ModelConfig", "TrainingConfig", "DOSDataset", "ModelTrainer"]

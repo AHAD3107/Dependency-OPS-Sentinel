@@ -44,7 +44,7 @@ sequenceDiagram
     participant O as Operator
     participant F as Fault Injector
     participant S as Service
-    
+
     O->>F: Inject CPU Stress
     F->>S: Increase CPU Load to 90%
     S-->>F: CPU Load Increased
@@ -59,7 +59,7 @@ timeline
         Metric 1: 50% CPU :a1, 2023-01-01, 1m
         Metric 2: 75% CPU :a2, after a1, 1m
         Metric 3: 92% CPU :a3, after a2, 1m
-    
+
     section Alert Generation
         Threshold: 85% CPU
         Alert Fired :alert, after a3, 1m
@@ -72,7 +72,7 @@ flowchart TD
     B -->|Deployment| C[Rollback]
     B -->|Traffic Spike| D[Scale Up]
     B -->|Memory Leak| E[Restart Service]
-    
+
     style A fill:#f9f,stroke:#333
     style B fill:#bbf,stroke:#333
 ```
@@ -85,12 +85,12 @@ stateDiagram-v2
     Classified --> Mitigated: Auto-remediate
     Mitigated --> Verified: Validate fix
     Verified --> Resolved: Close incident
-    
+
     state Classified {
         [*] --> Identified
         Identified --> Prioritized
     }
-    
+
     state Mitigated {
         [*] --> Actioned
         Actioned --> Confirmed
@@ -158,7 +158,7 @@ stateDiagram
     Investigating --> Mitigating
     Mitigating --> Resolved
     Resolved --> [*]
-    
+
     Firing --> Suppressed: If in maintenance
     Suppressed --> [*]: After window
 ```

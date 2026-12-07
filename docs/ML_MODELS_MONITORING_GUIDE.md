@@ -14,48 +14,48 @@ graph TB
         A2[Cloud Metrics] --> B
         A3[Application Logs] --> B
     end
-    
+
     subgraph "ML Processing Pipeline"
         B --> C[Metrics Buffer]
         C --> D[Anomaly Detector]
         C --> E[Dependency Graph Analyzer]
-        
+
         D --> D1[LSTM Temporal Model]
         D --> D2[Seasonality Handler]
         D --> D3[Adaptive Thresholds]
-        
+
         E --> E1[Graph Attention Network]
         E --> E2[Temporal Analyzer]
         E --> E3[PC Algorithm - Causal Discovery]
     end
-    
+
     subgraph "Analysis & Decision Layer"
         D1 --> F[Combined Anomaly Scores]
         D2 --> F
         E1 --> F
         E2 --> F
-        
+
         F --> G{Anomaly Detected?}
         G -->|Yes| H[Root Cause Analysis]
         G -->|No| C
-        
+
         H --> I[Impact Analyzer]
         I --> J[Severity Classification]
     end
-    
+
     subgraph "Action Layer"
         J --> K[Alert Manager]
         J --> L[Remediation Manager]
-        
+
         K --> K1[Deduplication]
         K --> K2[Suppression Rules]
         K --> K3[Notification Channels]
-        
+
         L --> L1[Execute Actions]
         L --> L2[Verify Success]
         L --> L3[Rollback on Failure]
     end
-    
+
     subgraph "Model Monitoring"
         M[Model Monitor] --> M1[Drift Detection]
         M1 --> M2{Drift Detected?}
@@ -66,9 +66,9 @@ graph TB
         M6 -->|Yes| M7[Deploy New Model]
         M6 -->|No| M8[Rollback to Backup]
     end
-    
+
     F -.-> M
-    
+
     style D fill:#e1f5ff
     style E fill:#e1f5ff
     style M fill:#ffe1f5
@@ -89,10 +89,10 @@ sequenceDiagram
     participant GAT as Graph Attention
     participant TH as Adaptive Threshold
     participant AM as Alert Manager
-    
+
     DI->>MB: Push new metrics
     MB->>AD: Sliding window data
-    
+
     par Temporal Analysis
         AD->>LSTM: Time series data
         LSTM->>LSTM: Bidirectional LSTM
@@ -103,14 +103,14 @@ sequenceDiagram
         GAT->>GAT: Graph convolution
         GAT->>AD: Graph scores
     end
-    
+
     AD->>AD: Combine scores (α*temporal + (1-α)*graph)
     AD->>TH: Get adaptive threshold
     TH->>TH: Consider time of day, history
     TH->>AD: Dynamic threshold
-    
+
     AD->>AD: Compare scores vs threshold
-    
+
     alt Anomaly Detected
         AD->>AM: Trigger alert
         AM->>AM: Deduplicate & suppress
@@ -121,4 +121,3 @@ sequenceDiagram
 ```
 
 ### 2. LSTM Temporal Model - How It Works
-

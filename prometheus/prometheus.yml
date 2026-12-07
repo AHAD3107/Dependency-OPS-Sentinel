@@ -24,13 +24,13 @@ scrape_configs:
     metrics_path: '/metrics'
     static_configs:
       - targets: ['app:8000']
-    
+
   # Monitor Redis
   - job_name: 'redis'
     static_configs:
       - targets: ['redis:9121']
     metrics_path: '/metrics'
-    
+
   # Monitor Node Exporter (for host metrics)
   - job_name: 'node'
     static_configs:

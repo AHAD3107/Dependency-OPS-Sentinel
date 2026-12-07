@@ -224,12 +224,12 @@ anomaly_model.eval()
 async def detect_anomaly(metrics: MetricsRequest):
     # Prepare data
     data = prepare_metrics(metrics)
-    
+
     # Run inference
     with torch.no_grad():
         output = anomaly_model(data)
         score = calculate_anomaly_score(data, output)
-    
+
     return {"anomaly_score": score}
 ```
 
@@ -257,7 +257,7 @@ for batch in train_loader:
     with autocast():
         output = model(batch)
         loss = criterion(output, batch)
-    
+
     scaler.scale(loss).backward()
     scaler.step(optimizer)
     scaler.update()
@@ -270,14 +270,14 @@ class CustomLoss(nn.Module):
     def __init__(self):
         super().__init__()
         self.mse = nn.MSELoss()
-    
+
     def forward(self, pred, target):
         # Reconstruction loss
         recon_loss = self.mse(pred, target)
-        
+
         # Add custom penalty
         penalty = torch.mean(torch.abs(pred - target))
-        
+
         return recon_loss + 0.1 * penalty
 
 # Use in training
@@ -428,7 +428,7 @@ for i, batch in enumerate(train_loader):
     loss = model(batch)
     loss = loss / accumulation_steps
     loss.backward()
-    
+
     if (i + 1) % accumulation_steps == 0:
         optimizer.step()
         optimizer.zero_grad()

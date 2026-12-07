@@ -11,15 +11,8 @@ and processing pipelines.
 __version__ = "0.1.0"
 __status__ = "experimental"
 
-from .sources.base import DataSource
 from .processors.base import Processor
-from .schemas import Signal, Metric, Log, Trace
+from .schemas import Log, Metric, Signal, Trace
+from .sources.base import DataSource
 
-__all__ = [
-    'DataSource',
-    'Processor',
-    'Signal', 
-    'Metric',
-    'Log',
-    'Trace'
-]
+__all__ = ["DataSource", "Processor", "Signal", "Metric", "Log", "Trace"]
