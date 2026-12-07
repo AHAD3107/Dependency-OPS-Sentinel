@@ -455,12 +455,20 @@ class DependencyGraphAnalyzer(nn.Module):
         return self.scorer(x).squeeze(-1)
 
     def _compute_threshold(self, scores: torch.Tensor, metadata: Optional[Dict] = None) -> float:
-        """Compute adaptive threshold with context."""
-        return self.thresholder.update(
-            scores.max().item(),
-            timestamp=metadata.get("timestamp", datetime.now()) if metadata else None,
-            metadata=metadata,
-        )
+        """
+        Compute the adaptive threshold (median + lambda * MAD, adjusted for context).
+
+        Returns ``inf`` during the thresholder's warm-up period, so nothing is flagged
+        until enough history exists. Pass ``metadata={"is_deployment": True}`` to relax
+        the threshold right after a deployment.
+        """
+        metadata = metadata or {}
+        timestamp = metadata.get("timestamp") or datetime.now()
+        if metadata.get("is_deployment"):
+            self.thresholder.update_context(timestamp, is_deployment=True)
+        result = self.thresholder.update(scores.max().item(), timestamp=timestamp)
+        threshold = result.get("threshold")
+        return float("inf") if threshold is None else float(threshold)
 
     def _identify_root_causes(
         self, anomaly_scores: torch.Tensor, edge_index: torch.Tensor
@@ -507,7 +515,7 @@ class DependencyGraphAnalyzer(nn.Module):
         3. Correlation with other anomalies
         """
         scores = {}
-        anomaly_scores_np = anomaly_scores.cpu().numpy()
+        anomaly_scores_np = anomaly_scores.detach().cpu().numpy()
 
         # Calculate correlation between all pairs of time series
         n_nodes, n_timesteps, n_features = metrics.shape
@@ -552,8 +560,9 @@ class DependencyGraphAnalyzer(nn.Module):
 
     def _build_causal_graph(self, metrics: np.ndarray, adj_matrix: np.ndarray) -> nx.DiGraph:
         """Build causal graph using PC algorithm with spatial constraints."""
-        # Flatten time dimension
-        data = metrics.reshape(metrics.shape[0], -1)
+        # PC expects [samples, variables]: each service is a variable and every
+        # (time step, feature) observation is a sample.
+        data = metrics.reshape(metrics.shape[0], -1).T
 
         # Run PC algorithm
         self.pc_algorithm.fit(data)

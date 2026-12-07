@@ -12,7 +12,7 @@ DOS watches a microservice system as a *dependency graph*. It combines graph neu
 
 ![Live dashboard](docs/images/dashboard.png)
 
-> **Status: alpha / research prototype.** The detection and causal-analysis engine is implemented and tested, but live data connectors are still stubs and the dashboard runs on simulated data. See [Project status](#-project-status) for exactly what works today.
+> **Status: alpha / research prototype.** The detection and causal-analysis pipeline is implemented and runs end to end, but its models are not yet trained, live data connectors are still stubs, and the dashboard runs on simulated data. See [Project status](#-project-status) for exactly what works today.
 
 ---
 
@@ -80,7 +80,7 @@ Each step corresponds to an algorithm in the [research paper](paper/paper.tex). 
 
 | Component | Status | Notes |
 |-----------|--------|-------|
-| Graph + temporal anomaly detection (`core/analyzer.py`) | ✅ Implemented | GATv2 or specialized multi-head GAT, BiLSTM with attention |
+| Graph + temporal anomaly detection (`core/analyzer.py`) | 🟡 Untrained | Full pipeline runs (GATv2/specialized GAT, BiLSTM with attention, adaptive threshold, RCA), but no training loop or pretrained weights exist yet, so scores aren't meaningful |
 | Adaptive thresholding | ✅ Implemented | MAD-based, time-of-day/deployment aware |
 | Root cause analysis | ✅ Implemented | PC algorithm + graph propagation; advanced RCA (Granger causality, interventions) needs the `viz` extra |
 | Alert manager | ✅ Implemented | Fingerprint dedup, suppression rules, acknowledgement |

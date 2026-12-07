@@ -132,3 +132,55 @@ def test_impact_analyzer_with_multiple_anomalies():
 
     assert result["severity"] == "critical"  # Because of the 0.9 score
     assert result["anomaly_score"] == 0.9  # Should be the max score
+
+
+def test_dependency_graph_analyzer_full_pipeline():
+    """
+    Run many steps through forward() with no mocking, so the threshold, root cause
+    analysis and PC algorithm paths all execute (regression test: they used to crash
+    after the second call).
+    """
+    torch.manual_seed(0)
+    num_nodes, input_dim = 5, 4
+    analyzer = DependencyGraphAnalyzer(num_nodes=num_nodes, input_dim=input_dim, hidden_dim=16)
+    analyzer.eval()
+    edge_index = torch.tensor([[0, 1, 2, 3], [1, 2, 3, 4]], dtype=torch.long)
+
+    thresholds = []
+    with torch.no_grad():
+        for step in range(40):
+            x = torch.rand(num_nodes, input_dim)
+            if step >= 30:
+                x[2] += 5.0  # inject a spike into one service
+            result = analyzer(x, edge_index)
+            thresholds.append(result["threshold"])
+
+            assert result["scores"].shape == (num_nodes,)
+            assert result["is_anomaly"].dtype == torch.bool
+            if result["is_anomaly"].any():
+                assert result["root_causes"], "flagged anomalies must get root causes"
+            for node, score in result["root_causes"]:
+                assert 0 <= node < num_nodes, "root cause must be a real service index"
+                assert np.isfinite(score)
+
+    # Nothing is flagged during the thresholder's warm-up, then a finite threshold applies
+    assert thresholds[2] == float("inf")
+    assert np.isfinite(thresholds[-1])
+
+
+def test_deployment_metadata_relaxes_threshold():
+    """metadata={'is_deployment': True} is accepted and raises the threshold."""
+    torch.manual_seed(0)
+    edge_index = torch.tensor([[0, 1], [1, 2]], dtype=torch.long)
+    normal = DependencyGraphAnalyzer(num_nodes=3, input_dim=4, hidden_dim=8).eval()
+    deploying = DependencyGraphAnalyzer(num_nodes=3, input_dim=4, hidden_dim=8).eval()
+    deploying.load_state_dict(normal.state_dict())
+
+    inputs = [torch.rand(3, 4) for _ in range(15)]
+    with torch.no_grad():
+        for x in inputs[:-1]:
+            normal(x, edge_index)
+            deploying(x, edge_index)
+        base = normal(inputs[-1], edge_index)["threshold"]
+        relaxed = deploying(inputs[-1], edge_index, metadata={"is_deployment": True})["threshold"]
+    assert relaxed > base

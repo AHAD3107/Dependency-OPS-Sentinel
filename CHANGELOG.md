@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+- `DependencyGraphAnalyzer.forward()` crashed from its second call onward: the adaptive threshold was called with an unsupported argument and its result dict was compared to a tensor, root cause scoring called `.numpy()` on a tensor that required grad, and the PC algorithm treated time samples as variables (producing root causes for services that don't exist). Tests now run the full pipeline without mocks.
+- `metadata={"is_deployment": True}` now relaxes the anomaly threshold after deployments, as the paper describes.
 - Docker image moved back to Python 3.12: the container did not start on the Python 3.15 base image introduced in #11.
 
 ## [0.2.0] - 2026-12-06
