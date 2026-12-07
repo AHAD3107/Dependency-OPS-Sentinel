@@ -88,7 +88,8 @@ class WebEnabledSimulation(DOSSimulation):
                 metrics = generator.generate_metrics(timestamp)
 
                 # Apply incident effects if active
-                if self.incident_simulator.current_incident:
+                # (only while active, so the resolution below is detected and logged)
+                if self._check_incident_status() == "active":
                     if service_name == self.incident_simulator.current_incident["service"]:
                         metrics = self.incident_simulator.update_metrics(metrics)
 
@@ -107,10 +108,12 @@ class WebEnabledSimulation(DOSSimulation):
             )
 
             # Check for incidents
-            incident_status = self.incident_simulator.check_incident_status()
+            incident_status = self._check_incident_status()
 
             if incident_status == "resolved":
                 incident = self.incident_simulator.current_incident
+                self.incident_simulator.current_incident = None
+                self.incident_simulator.incident_end_time = None
                 log_msg = f"✅ INCIDENT RESOLVED: {incident['type']} in {incident['service']}"
                 print(f"\n{log_msg}")
 
@@ -129,6 +132,8 @@ class WebEnabledSimulation(DOSSimulation):
 
                 if random.random() < self.incident_probability:
                     incident = self.incident_simulator.trigger_incident(self.services)
+                    # The dashboard reads incident["duration"]
+                    incident["duration"] = incident.get("duration_seconds", 0)
                     log_msg = f"🚨 INCIDENT: {incident['type']} in {incident['service']} (Duration: {incident['duration']}s)"
                     print(f"\n{log_msg}")
 
@@ -159,6 +164,15 @@ class WebEnabledSimulation(DOSSimulation):
         print(f"Total cycles: {cycle_count}")
         print(f"{'='*80}\n")
 
+    def _check_incident_status(self):
+        """Return "resolved" when the current incident has run its course, "active", or None."""
+        if not self.incident_simulator.current_incident:
+            return None
+        end_time = self.incident_simulator.incident_end_time
+        if end_time is not None and datetime.utcnow() >= end_time:
+            return "resolved"
+        return "active"
+
     def _display_status(self, all_metrics, timestamp, cycle):
         """Display current status in terminal."""
         # Clear previous lines (simple version)
@@ -167,7 +181,8 @@ class WebEnabledSimulation(DOSSimulation):
         # Show incident status
         if self.incident_simulator.current_incident:
             incident = self.incident_simulator.current_incident
-            remaining = incident["end_time"] - timestamp.timestamp()
+            end_time = self.incident_simulator.incident_end_time
+            remaining = (end_time - datetime.utcnow()).total_seconds() if end_time else 0
             print(
                 f"🚨 ACTIVE: {incident['type']} in {incident['service']} ({int(remaining)}s left)",
                 end="",

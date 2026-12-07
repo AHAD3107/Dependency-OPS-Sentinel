@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - GitHub Actions CI (pre-commit, tests on Python 3.10–3.13 and macOS/Windows, package build), CodeQL, Dependabot and pre-commit hooks.
 
 ### Changed
+- README rewritten: clearer pitch, one-command quick start, architecture diagram and an honest project status table.
 - **Breaking:** Python 3.10 or newer is required (3.9 is end-of-life).
 - Code formatted with black and isort across the repository.
 - Docker image uses Python 3.12 and CPU-only PyTorch.
@@ -28,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Repository reorganized into `scripts/`, `paper/`, `docs/images/` and `simulations/` (#6).
 
 ### Fixed
+- `scripts/run_dashboard.py` and `scripts/start_dashboard.sh` crashed on startup: `web_simulation.py` called a non-existent `check_incident_status()` and read missing incident fields. The launcher could also hang once the server's unread output pipe filled up.
 - `dos_sentinel.modeling` could not be imported (syntax errors, missing imports and package files).
 - The microservice simulator crashed whenever a spontaneous incident started.
 - `core.rca.advanced_rca` referenced `StandardScaler` and `RandomForestRegressor` without importing them.
