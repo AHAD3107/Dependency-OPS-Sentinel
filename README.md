@@ -205,7 +205,11 @@ See the [documentation index](docs/README.md) for the full list.
 
 ## 🤝 Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Contributions are welcome! Read the [contributing guide](CONTRIBUTING.md) to get set up, and look for issues labelled [`good first issue`](https://github.com/learningdebunked/Dependency-OPS-Sentinel/labels/good%20first%20issue).
+
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Security policy](SECURITY.md): report vulnerabilities privately, not in public issues
+- [Changelog](CHANGELOG.md)
 
 ---
 

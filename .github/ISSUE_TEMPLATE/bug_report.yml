@@ -1,0 +1,70 @@
+name: Bug report
+description: Something isn't working as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please search [existing issues](https://github.com/learningdebunked/Dependency-OPS-Sentinel/issues) first.
+        **Security vulnerabilities:** don't file them here. See [SECURITY.md](https://github.com/learningdebunked/Dependency-OPS-Sentinel/blob/main/SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug, including any error message or traceback.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Commands you ran, config you used (remove any secrets), and the minimal steps to trigger the bug.
+      placeholder: |
+        1. pip install -e .
+        2. python -m uvicorn dos_sentinel.api.app:app
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - API server / dashboard
+        - Simulations
+        - Anomaly detection / analyzer
+        - Root cause analysis
+        - Alerting / notifications
+        - Remediation
+        - Modeling / training
+        - Installation / packaging
+        - Docker
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DOS version or commit
+      placeholder: "0.1.0 or commit sha"
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, PyTorch version, and CPU/GPU.
+      placeholder: "macOS 15, Python 3.12, torch 2.5 CPU"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output
+      description: Paste logs here; they'll be formatted as code. Remove any secrets.
+      render: shell
