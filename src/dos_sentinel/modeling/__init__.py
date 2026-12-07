@@ -7,7 +7,8 @@ for anomaly detection and root cause analysis in distributed systems.
 ⚠️ Status: Experimental - API may change in future releases
 """
 
-__version__ = "0.1.0"
+from dos_sentinel import __version__  # noqa: F401  (single source of truth)
+
 __status__ = "experimental"
 
 # Import core components

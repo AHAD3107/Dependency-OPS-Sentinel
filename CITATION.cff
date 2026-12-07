@@ -8,8 +8,8 @@ authors:
     email: "poreddykapil@ieee.org"
 repository-code: "https://github.com/learningdebunked/Dependency-OPS-Sentinel"
 license: MIT
-version: "0.1.0"
-date-released: "2025-09-26"
+version: "0.2.0"
+date-released: "2026-12-06"
 keywords:
   - monitoring
   - observability

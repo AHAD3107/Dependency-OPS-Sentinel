@@ -29,3 +29,7 @@ Start with the [project README](../README.md) for installation. Then pick what y
 ## API reference
 
 With the API server running, interactive docs are at http://localhost:8000/docs.
+
+## For maintainers
+
+- [Releasing](../RELEASING.md): how versions are published to PyPI, GitHub and GHCR
