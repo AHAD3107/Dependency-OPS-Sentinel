@@ -115,6 +115,9 @@ async def test_analyze_endpoint_invalid_request():
     # A service missing a required metric
     bad = {"metrics": {"a": {"rps": 1, "error_rate": 0, "latency_ms": 1, "cpu_usage": 1}}}
     assert client.post("/analyze", json=bad).status_code == 422
+    # Service names with characters that could forge log lines
+    newline = {"metrics": {"a\nFAKE LOG LINE": TEST_ANALYSIS_REQUEST["metrics"]["gateway"]}}
+    assert client.post("/analyze", json=newline).status_code == 422
     # Edges that reference unknown services
     unknown = {**TEST_ANALYSIS_REQUEST, "edges": [["gateway", "nope"]]}
     response = client.post("/analyze", json=unknown)

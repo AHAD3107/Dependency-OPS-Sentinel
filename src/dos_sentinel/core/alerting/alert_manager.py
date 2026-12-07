@@ -44,15 +44,18 @@ class AlertManager:
         fingerprint = self._generate_fingerprint(name, message, metadata, dedupe_key)
 
         # Check if alert is suppressed
+        # Alert names can contain caller-supplied text; escape line breaks before logging
+        safe_name = name.replace("\r", "\\r").replace("\n", "\\n")
+
         if self._is_suppressed(name, metadata):
-            self.logger.debug(f"Alert {name} is suppressed")
+            self.logger.debug(f"Alert {safe_name} is suppressed")
             return None
 
         # Check for recent duplicate
         if fingerprint in self.alerts:
             existing = self.alerts[fingerprint]
             if datetime.now() - existing.timestamp < self.dedupe_window:
-                self.logger.debug(f"Duplicate alert {name} received, ignoring")
+                self.logger.debug(f"Duplicate alert {safe_name} received, ignoring")
                 return None
 
         # Create new alert

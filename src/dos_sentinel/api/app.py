@@ -3,6 +3,7 @@ import json
 import logging
 import math
 import os
+import re
 import secrets
 import threading
 from collections import OrderedDict
@@ -259,6 +260,10 @@ class HealthCheckResponse(BaseModel):
     model_trained: bool
 
 
+# Service names end up in logs and alerts, so restrict them to a safe character set
+SERVICE_NAME = re.compile(r"[A-Za-z0-9._:/-]{1,128}")
+
+
 class ServiceMetrics(BaseModel):
     """One service's current metrics. Units match the simulator used for training."""
 
@@ -359,6 +364,13 @@ def analyze_system(request: AnalysisRequest):
     ``warming_up`` stays true until there is enough history to flag anything.
     """
     services = list(request.metrics)
+    invalid = [name for name in services if not SERVICE_NAME.fullmatch(name)]
+    if invalid:
+        raise HTTPException(
+            status_code=422,
+            detail="service names may only contain letters, digits and . _ : / - "
+            "(max 128 characters)",
+        )
     known = set(services)
     unknown = sorted({name for edge in request.edges for name in edge} - known)
     if unknown:

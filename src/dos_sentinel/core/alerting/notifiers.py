@@ -82,7 +82,8 @@ class EmailNotifier:
                 server.login(self.smtp_user, self.smtp_password)
                 server.send_message(msg)
 
-            logger.info(f"Email alert sent successfully for {alert.name}")
+            safe_name = alert.name.replace("\r", "\\r").replace("\n", "\\n")
+            logger.info(f"Email alert sent successfully for {safe_name}")
             return True
 
         except Exception as e:
