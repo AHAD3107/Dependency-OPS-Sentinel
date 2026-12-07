@@ -2,163 +2,113 @@
 
 [![CI](https://github.com/learningdebunked/Dependency-OPS-Sentinel/actions/workflows/ci.yml/badge.svg)](https://github.com/learningdebunked/Dependency-OPS-Sentinel/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/learningdebunked/Dependency-OPS-Sentinel/actions/workflows/codeql.yml/badge.svg)](https://github.com/learningdebunked/Dependency-OPS-Sentinel/actions/workflows/codeql.yml)
-[![Python Version](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
-**An intelligent dependency monitoring and incident response system that provides real-time anomaly detection, root cause analysis, and automated remediation for complex distributed systems.**
+**Find out which service broke and why, before your users do.**
 
----
-
-## 🚀 Quick Start - Live Dashboard
-
-Get the live monitoring dashboard running in 3 steps:
-
-### Terminal 1: Start API Server
-```bash
-python -m uvicorn dos_sentinel.api.app:app --reload
-```
-
-### Terminal 2: Start Monitoring
-```bash
-python simulations/monitor_simulation.py --duration 10
-```
-
-### Browser: Open Dashboard
-Go to **http://localhost:8000**
-
-**That's it!** Your dashboard is now live showing real-time metrics for 11 microservices.
-
-Or start everything with one command: `python scripts/run_dashboard.py 10`
-
-📖 **Full guide:** [docs/DASHBOARD.md](docs/DASHBOARD.md)
-
----
-
-## 📚 Documentation
-
-- **[Documentation index](docs/README.md)** - All guides in one place
-- **[Live Dashboard](docs/DASHBOARD.md)** - Run the real-time dashboard and understand what it shows
-- **[Quick Start Guide](docs/QUICKSTART_GUIDE.md)** - Get running with mock data in 10 minutes
-- **[System Overview](docs/SYSTEM_OVERVIEW.md)** - Architecture, simulation and ML techniques in depth
-- **[Model Training Guide](docs/MODEL_TRAINING_GUIDE.md)** - Train and deploy ML models
-- **[API Documentation](http://localhost:8000/docs)** - Interactive API docs (when server is running)
-
----
-
-## ✨ Features
-
-### 🎯 Core Capabilities
-
-- **Real-time Anomaly Detection**: ML-powered detection using LSTM, Transformer, and Graph Neural Networks
-- **Root Cause Analysis**: Advanced causal inference with PC algorithm and Bayesian networks
-- **Dependency Graph Analysis**: Specialized GATv2 with multi-head attention for different dependency types
-- **Impact Assessment**: Automatic severity classification and business impact evaluation
-- **Automated Remediation**: Self-healing actions with rollback capabilities (opt-in, off by default)
-- **Live Web Dashboard**: Beautiful real-time monitoring interface with WebSocket updates
-
-### 🔔 Alerting & Notifications
-
-- **Multi-Channel Alerts**: Email, Slack, PagerDuty integration (Email fully implemented)
-- **Smart Deduplication**: Prevents alert storms with fingerprint-based deduplication
-- **Alert Suppression**: Time-based and condition-based suppression rules
-- **Severity-Based Routing**: Critical alerts to multiple channels automatically
-- **Alert Acknowledgment**: Track alert status and resolution
-
-### 🧠 Machine Learning Models
-
-- **LSTM Autoencoder**: Time series anomaly detection with reconstruction error
-- **Transformer Models**: Attention-based sequence modeling for long-range dependencies
-- **Graph Neural Networks**: SpecializedGATv2 with 4 attention heads
-- **Temporal Analyzer**: Bidirectional LSTM with multi-head attention
-- **Distributed Training**: Multi-GPU support with PyTorch DDP
-
----
-
-## 📊 Live Dashboard
-
-The live dashboard provides:
-
-- **11 Microservices**: Real-time monitoring of all services
-- **Visual Health Indicators**: Color-coded status (🟢 Healthy, 🟡 Degraded, 🔴 Critical)
-- **Live Metrics**: CPU, Memory, Latency, Error Rate with animated progress bars
-- **Incident Alerts**: Banner notifications for active incidents
-- **Streaming Logs**: Real-time system event log
-- **Auto-Updates**: WebSocket-based updates every 2 seconds
+DOS watches a microservice system as a *dependency graph*. It combines graph neural networks, which see how services affect each other, with temporal models, which see how each metric changes over time. It uses them to detect anomalies, trace them back to a likely root cause, and optionally trigger guarded remediation.
 
 ![Live dashboard](docs/images/dashboard.png)
 
+> **Status: alpha / research prototype.** The detection and causal-analysis engine is implemented and tested, but live data connectors are still stubs and the dashboard runs on simulated data. See [Project status](#-project-status) for exactly what works today.
+
 ---
 
-## 💻 Installation
+## ⚡ Quick start
+
+Requires **Python 3.10+**.
 
 ```bash
-# 1. Clone and setup
 git clone https://github.com/learningdebunked/Dependency-OPS-Sentinel.git
 cd Dependency-OPS-Sentinel
-python3 -m venv venv && source venv/bin/activate
+python3 -m venv venv && source venv/bin/activate     # Windows: venv\Scripts\activate
 
-# 2. Install the package and its dependencies
-pip install -e .              # add ".[viz]" for figures, ".[dev]" for tests/linting
+# Optional: CPU-only PyTorch is a much smaller download
+pip install torch --index-url https://download.pytorch.org/whl/cpu
 
-# 3. (Optional) Create a local config — built-in defaults are used if it's missing
-cp config.example.yaml config.yaml
-
-# 4. Start the dashboard
-python -m uvicorn dos_sentinel.api.app:app --reload           # terminal 1
-python simulations/monitor_simulation.py --duration 10  # terminal 2
-# then open http://localhost:8000
+pip install -e .
+python scripts/run_dashboard.py 10    # API + simulated system for 10 minutes
 ```
+
+Then open **http://localhost:8000**. You'll see 11 simulated microservices with live CPU, memory, latency and error rates, with incidents injected at random.
+
+<details>
+<summary>Prefer two terminals, or Docker?</summary>
+
+```bash
+# Terminal 1: API server (serves the dashboard)
+python -m uvicorn dos_sentinel.api.app:app --reload
+
+# Terminal 2: feed it simulated metrics
+python simulations/monitor_simulation.py --duration 10
+```
+
+Or run the full stack (API, Redis, Prometheus, Grafana) with `docker-compose up`. See the [Docker guide](docs/DOCKER_DEPLOYMENT_GUIDE.md).
+</details>
+
+Next steps: the [dashboard guide](docs/DASHBOARD.md), the [quick start guide](docs/QUICKSTART_GUIDE.md) for the e-commerce case study, and the interactive API docs at http://localhost:8000/docs.
 
 ---
 
-## 🎮 What You'll See
+## 🧭 How it works
 
-### Services Monitored (11 total)
-- API Gateway - Entry point for all requests
-- User Service - Authentication & profiles
-- Product Service - Product catalog
-- Order Service - Order processing
-- Payment Service - Payment processing
-- Inventory Service - Stock management
-- Notification Service - Email/SMS notifications
-- Analytics Service - Usage analytics
-- Search Service - Product search
-- Database - Data storage
-- Cache - Redis cache
+```mermaid
+flowchart LR
+    A["Service metrics<br/>CPU, memory, latency, errors"] --> B["Temporal model<br/>BiLSTM + attention"]
+    A --> C["Graph model<br/>GATv2 over the dependency graph"]
+    B --> D["Combined anomaly score<br/>α·temporal + (1−α)·graph"]
+    C --> D
+    D --> E["Adaptive threshold<br/>median + λ·MAD, context-aware"]
+    E -->|anomaly| F["Root cause analysis<br/>PC causal discovery + graph propagation"]
+    F --> G["Impact and severity"]
+    G --> H["Alerts<br/>dedup + suppression"]
+    G -.->|opt-in| I["Guarded remediation<br/>verify + rollback"]
+```
 
-### Incident Types (Random, ~10% probability)
-- **CPU Spike**: 85-95% usage for 60-180s
-- **Memory Leak**: Gradual increase over 120-300s
-- **Network Latency**: 500-2000ms delays
-- **Error Rate Increase**: 15-30% errors
+1. **Detect.** Each service's metrics are scored by a bidirectional LSTM with attention, which looks for temporal patterns, and by a graph attention network over the service dependency graph, which looks for how anomalies spread. The two scores are blended.
+2. **Threshold.** The cut-off adapts to the data. It uses the median plus a multiple of the median absolute deviation, adjusted for time of day, weekends and recent deployments, to cut false alarms.
+3. **Explain.** When something is anomalous, the PC causal-discovery algorithm, constrained by the known dependency graph, ranks the likely root causes.
+4. **Act.** Alerts are deduplicated and suppressed according to rules. Remediation actions, if you register any, run with precondition checks, verification and automatic rollback.
+
+Each step corresponds to an algorithm in the [research paper](paper/paper.tex). [System Overview](docs/SYSTEM_OVERVIEW.md) goes deeper.
 
 ---
 
-## 📁 Project Structure
+## 📋 Project status
 
+| Component | Status | Notes |
+|-----------|--------|-------|
+| Graph + temporal anomaly detection (`core/analyzer.py`) | ✅ Implemented | GATv2 or specialized multi-head GAT, BiLSTM with attention |
+| Adaptive thresholding | ✅ Implemented | MAD-based, time-of-day/deployment aware |
+| Root cause analysis | ✅ Implemented | PC algorithm + graph propagation; advanced RCA (Granger causality, interventions) needs the `viz` extra |
+| Alert manager | ✅ Implemented | Fingerprint dedup, suppression rules, acknowledgement |
+| Notifications | 🟡 Partial | Email works; Slack and PagerDuty are stubs |
+| Guarded remediation | 🟡 Opt-in | Framework works; no actions ship by default ([why](#-security)) |
+| Live dashboard + WebSocket API | ✅ Implemented | Driven by simulated data |
+| Microservice simulator | ✅ Implemented | Realistic traffic, failure modes, cascading incidents |
+| `POST /analyze` endpoint | 🔴 Stub | Returns fixed scores; not yet wired to the analyzer |
+| Kubernetes / cloud metric ingestion | 🔴 Stub | Connectors return mock data |
+| Prometheus `/metrics` endpoint | 🔴 Planned | `prometheus.yml` already expects it |
+| Training stack (`modeling/`) | 🧪 Experimental | LSTM autoencoder, TCN, Transformer, multi-GPU training |
+
+Want to help close a gap? These make great first contributions. See [Contributing](#-contributing).
+
+---
+
+## 📦 Installation options
+
+```bash
+pip install -e .                # core: API, dashboard, detection engine
+pip install -e ".[viz]"         # + figures and advanced RCA (matplotlib, plotly, statsmodels)
+pip install -e ".[modeling]"    # + experimental training stack (tensorboard, mlflow)
+pip install -e ".[dev]"         # + tests and linters
 ```
-Dependency-OPS-Sentinel/
-├── src/dos_sentinel/
-│   ├── api/                    # FastAPI application with WebSocket
-│   ├── core/                   # Core analysis engine
-│   │   ├── analyzer.py        # Dependency graph analyzer
-│   │   ├── graph_models.py    # Graph neural networks
-│   │   ├── anomaly_detector.py # Anomaly detection
-│   │   └── alerting/          # Alert management
-│   ├── ingestion/             # Data collection
-│   ├── modeling/              # ML model training
-│   └── web/                   # Dashboard pages served by the API
-├── simulations/               # Mock data generators (incl. monitor_simulation.py)
-├── scripts/                   # Launchers and visualization generators
-├── examples/                  # Small runnable examples
-├── tests/                     # Unit tests
-├── docs/                      # Documentation (start at docs/README.md)
-│   └── images/                # Screenshots and generated figures
-├── paper/                     # Research paper source and figures
-├── prometheus/                # Prometheus config for docker-compose
-└── case_study_data/           # Sample data for the e-commerce case study
-```
+
+The package is `dependency-ops-sentinel` and is imported as `dos_sentinel`. Details are in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
+
+Configuration comes from `config.yaml` (copy [`config.example.yaml`](config.example.yaml)) and environment variables (see [`.env.example`](.env.example)); environment variables win. Without a config file, built-in defaults are used.
 
 ---
 
@@ -176,67 +126,48 @@ The defaults are meant for running locally:
 - With `APP_ENV=production` the server **refuses to start** unless auth is enabled with a key, `AUTH_SECRET_KEY` is changed, debug is off and CORS is not `*`.
 - **Automated remediation is off.** No remediation actions are registered by default. If you register your own and set `FEATURE_AUTO_REMEDIATION=true`, they will run automatically on detected anomalies, so review them carefully first.
 
----
-
-## 🔧 Troubleshooting
-
-**Dashboard shows "Disconnected"?**
-- Check API server is running: `curl http://localhost:8000/health`
-
-**No metrics appearing?**
-- Check the simulation terminal is still running and shows no errors
-
-**Port 8000 in use?**
-```bash
-lsof -ti:8000 | xargs kill -9
-```
+Found a vulnerability? Please report it privately; see [SECURITY.md](SECURITY.md).
 
 ---
 
-## 📖 Additional Documentation
+## 📚 Documentation
 
-See the [documentation index](docs/README.md) for the full list.
+| Guide | What's in it |
+|-------|--------------|
+| [Live Dashboard](docs/DASHBOARD.md) | Running the dashboard, what it shows, troubleshooting |
+| [Quick Start Guide](docs/QUICKSTART_GUIDE.md) | End-to-end walkthrough with mock data and the e-commerce case study |
+| [System Overview](docs/SYSTEM_OVERVIEW.md) | Architecture, simulation environment, ML techniques |
+| [Model Training](docs/MODEL_TRAINING_GUIDE.md) | Training and running the ML models |
+| [Docker Deployment](docs/DOCKER_DEPLOYMENT_GUIDE.md) | Full stack with Redis, Prometheus and Grafana |
+| [All docs →](docs/README.md) | Documentation index |
 
+---
 
-- [Live Dashboard](docs/DASHBOARD.md) - Complete dashboard documentation
-- [Docker Deployment](docs/DOCKER_DEPLOYMENT_GUIDE.md) - Container deployment
-- [Visualization Guide](docs/VISUALIZATION_GUIDE.md) - Creating visualizations
-- [Model Training](docs/MODEL_TRAINING_GUIDE.md) - Training ML models
+## 🔬 Research
+
+DOS accompanies the paper *"Dependency-OPS-Sentinel: An Intelligent Graph Neural Network-Based Anomaly Detection and Automated Remediation System for Cloud-Native Microservices"*. The LaTeX source is in [`paper/`](paper/), and the figures can be regenerated with `python paper/generate_figures.py` (needs the `viz` extra).
+
+If you use DOS in your research, please cite it. GitHub's **"Cite this repository"** button (from [CITATION.cff](CITATION.cff)) gives you BibTeX and APA.
 
 ---
 
 ## 🤝 Contributing
 
-Contributions are welcome! Read the [contributing guide](CONTRIBUTING.md) to get set up, and look for issues labelled [`good first issue`](https://github.com/learningdebunked/Dependency-OPS-Sentinel/labels/good%20first%20issue).
+Contributions of all sizes are welcome: bug reports, docs, tests, and especially the 🔴 items in [Project status](#-project-status).
 
-- [Code of Conduct](CODE_OF_CONDUCT.md)
-- [Security policy](SECURITY.md): report vulnerabilities privately, not in public issues
-- [Changelog](CHANGELOG.md)
+1. Read the [contributing guide](CONTRIBUTING.md) for setup and checks.
+2. Pick an issue labelled [`good first issue`](https://github.com/learningdebunked/Dependency-OPS-Sentinel/labels/good%20first%20issue), or open one to discuss your idea.
+3. Open a pull request. CI runs the tests on Python 3.10–3.13, Linux, macOS and Windows.
 
----
+Please follow our [Code of Conduct](CODE_OF_CONDUCT.md). Notable changes are listed in the [Changelog](CHANGELOG.md).
 
-## 👥 Contributors
+### Contributors
 
+- **Kapil Kumar Reddy Poreddy** ([@learningdebunked](https://github.com/learningdebunked)): creator and maintainer
 - **Susri** ([@susrita345](https://github.com/susrita345)): local setup testing on Windows, issue reporting, open-source community lead
 
 ---
 
 ## 📄 License
 
-Released under the [MIT License](LICENSE).
-
-If you use DOS in your research, please cite it using [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button generates BibTeX and APA from it).
-
----
-
-## 🙏 Acknowledgments
-
-- FastAPI for the excellent web framework
-- PyTorch for ML capabilities
-- The open-source community
-
----
-
-**Made with ❤️ by the DOS Team**
-
-**Enjoy monitoring your distributed system!** 🚀
+[MIT](LICENSE) © 2025 Kapil Kumar Reddy Poreddy
