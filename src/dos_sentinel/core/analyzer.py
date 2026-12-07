@@ -292,6 +292,7 @@ class DependencyGraphAnalyzer(nn.Module):
     ):
         super().__init__()
         self.num_nodes = num_nodes
+        self.input_dim = input_dim
         self.window_size = window_size
         self.alpha = alpha
         self.use_specialized_gat = use_specialized_gat
@@ -350,6 +351,11 @@ class DependencyGraphAnalyzer(nn.Module):
         # Output layer
         self.scorer = nn.Linear(hidden_dim, 1)
 
+        # Per-feature normalization statistics. Saved in the state dict, so a trained
+        # checkpoint normalizes raw metrics the same way it was trained.
+        self.register_buffer("feature_mean", torch.zeros(input_dim))
+        self.register_buffer("feature_std", torch.ones(input_dim))
+
     @staticmethod
     def example_systemd_restart_action(service_name: str) -> Dict:
         """
@@ -385,14 +391,14 @@ class DependencyGraphAnalyzer(nn.Module):
         if len(self.metrics_buffer) < 2:
             return self._get_default_output(x.device)
 
-        # Temporal analysis (Algorithm 1, line 8)
-        temporal_scores = self._compute_temporal_scores(x)
-
-        # Graph analysis (Algorithm 1, line 10)
-        graph_scores = self._compute_graph_scores(x, edge_index)
-
-        # Combine scores (Algorithm 1, line 12)
-        combined_scores = self.alpha * temporal_scores + (1 - self.alpha) * graph_scores
+        # Temporal (Algorithm 1, line 8) and graph (line 10) analysis over the window,
+        # combined into one probability per service (line 12)
+        window = torch.as_tensor(
+            np.stack(self.metrics_buffer, axis=1), dtype=x.dtype, device=x.device
+        )  # [num_nodes, time, features], already normalized
+        temporal_scores, graph_scores, logits = self.score_windows(window.unsqueeze(0), edge_index)
+        temporal_scores, graph_scores = temporal_scores[0], graph_scores[0]
+        combined_scores = torch.sigmoid(logits[0])
         self.anomaly_scores.append(combined_scores.detach().cpu().numpy())
 
         # Get adaptive threshold (Algorithm 1, line 13)
@@ -438,14 +444,44 @@ class DependencyGraphAnalyzer(nn.Module):
             "root_causes": [],
         }
 
-    def _update_metrics(self, x: torch.Tensor, metadata: Optional[Dict] = None) -> None:
-        """Update the sliding window of metrics."""
-        self.metrics_buffer.append(x.detach().cpu().numpy())
+    def normalize(self, x: torch.Tensor) -> torch.Tensor:
+        """Scale raw metrics with the stored per-feature mean and standard deviation."""
+        return (x - self.feature_mean) / self.feature_std
 
-    def _compute_temporal_scores(self, x: torch.Tensor) -> torch.Tensor:
-        """Compute temporal anomaly scores using LSTM."""
-        x_seq = x.unsqueeze(1)  # Add sequence dimension
-        return self.temporal_analyzer(x_seq)
+    def score_windows(
+        self, windows: torch.Tensor, edge_index: torch.Tensor
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """
+        Score a batch of normalized metric windows. Used by ``forward`` and for training.
+
+        Args:
+            windows: ``[batch, num_nodes, time, features]`` normalized metrics.
+            edge_index: ``[2, num_edges]`` dependency edges for one graph.
+
+        Returns:
+            ``(temporal_logits, graph_logits, combined_logits)``, each ``[batch, num_nodes]``.
+            ``combined = alpha * temporal + (1 - alpha) * graph`` (Algorithm 1, line 12).
+        """
+        batch, num_nodes, time, features = windows.shape
+
+        # Temporal: BiLSTM + attention over each service's own history
+        temporal = self.temporal_analyzer(windows.reshape(batch * num_nodes, time, features))
+        temporal = temporal.reshape(batch, num_nodes)
+
+        # Graph: GAT over the latest snapshot; batch graphs by offsetting node indices
+        latest = windows[:, :, -1, :].reshape(batch * num_nodes, features)
+        offsets = torch.arange(batch, device=edge_index.device).repeat_interleave(
+            edge_index.shape[1]
+        )
+        batched_edges = edge_index.repeat(1, batch) + offsets * num_nodes
+        graph = self._compute_graph_scores(latest, batched_edges).reshape(batch, num_nodes)
+
+        combined = self.alpha * temporal + (1 - self.alpha) * graph
+        return temporal, graph, combined
+
+    def _update_metrics(self, x: torch.Tensor, metadata: Optional[Dict] = None) -> None:
+        """Normalize the new snapshot and append it to the sliding window."""
+        self.metrics_buffer.append(self.normalize(x).detach().cpu().numpy())
 
     def _compute_graph_scores(self, x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
         """Compute graph-based anomaly scores using GAT."""

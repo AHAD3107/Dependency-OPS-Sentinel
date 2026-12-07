@@ -101,14 +101,42 @@ logger.info(
     f"Initializing analyzers with num_nodes={analyzer_config.num_nodes}, input_dim={analyzer_config.input_dim}"
 )
 
-analyzer = DependencyGraphAnalyzer(
-    num_nodes=analyzer_config.num_nodes,
-    input_dim=analyzer_config.input_dim,
-    hidden_dim=analyzer_config.hidden_dim,
-    window_size=analyzer_config.window_size,
-    use_specialized_gat=analyzer_config.use_specialized_gat,
-    auto_remediate=config.features.enable_auto_remediation,
-)
+
+def _load_analyzer() -> tuple:
+    """
+    Load a trained analyzer from ``ml_models.anomaly_detection.model_path`` if the file
+    exists (create one with ``scripts/train_analyzer.py``); otherwise build an untrained
+    one from ``ml_models.analyzer``. Returns ``(analyzer, trained)``.
+    """
+    model_path = Path(config.ml_models.anomaly_detection.model_path)
+    if model_path.is_file():
+        try:
+            from dos_sentinel.core.training import load_checkpoint
+
+            loaded, info = load_checkpoint(
+                model_path, auto_remediate=config.features.enable_auto_remediation
+            )
+            logger.info(f"Loaded trained analyzer from {model_path} ({info['metrics']})")
+            return loaded, True
+        except Exception as e:  # a bad checkpoint should not stop the API
+            logger.error(f"Could not load {model_path}: {e}; using an untrained analyzer")
+    else:
+        logger.warning(
+            f"No trained model at {model_path}: anomaly scores are not meaningful. "
+            "Train one with `python scripts/train_analyzer.py`."
+        )
+    untrained = DependencyGraphAnalyzer(
+        num_nodes=analyzer_config.num_nodes,
+        input_dim=analyzer_config.input_dim,
+        hidden_dim=analyzer_config.hidden_dim,
+        window_size=analyzer_config.window_size,
+        use_specialized_gat=analyzer_config.use_specialized_gat,
+        auto_remediate=config.features.enable_auto_remediation,
+    )
+    return untrained, False
+
+
+analyzer, analyzer_trained = _load_analyzer()
 impact_analyzer = ImpactAnalyzer()
 
 # Note: DependencyGraphAnalyzer already contains a TemporalAnalyzer internally
@@ -171,6 +199,7 @@ class HealthCheckResponse(BaseModel):
     status: str
     version: str
     timestamp: str
+    model_trained: bool
 
 
 class AnalysisRequest(BaseModel):
@@ -192,7 +221,12 @@ class AnalysisResponse(BaseModel):
 @app.get("/health", response_model=HealthCheckResponse)
 async def health_check():
     """Health check endpoint."""
-    return {"status": "healthy", "version": __version__, "timestamp": datetime.utcnow().isoformat()}
+    return {
+        "status": "healthy",
+        "version": __version__,
+        "timestamp": datetime.utcnow().isoformat(),
+        "model_trained": analyzer_trained,
+    }
 
 
 @app.post("/analyze", response_model=AnalysisResponse, dependencies=[Depends(require_api_key)])

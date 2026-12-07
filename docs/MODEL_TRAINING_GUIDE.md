@@ -26,6 +26,39 @@ DOS includes several ML models for anomaly detection and root cause analysis:
 
 ---
 
+## 🧭 Training the core analyzer (used by the API)
+
+`DependencyGraphAnalyzer` (Algorithm 1) is the model the API uses. Train it on simulated incidents and save a checkpoint where the API looks for it:
+
+```bash
+python scripts/train_analyzer.py            # ~1 minute on a laptop CPU
+# -> models/anomaly_detection.pt
+```
+
+The API loads `ml_models.anomaly_detection.model_path` (default `models/anomaly_detection.pt`) at startup; `GET /health` reports `"model_trained": true` once it has.
+
+**How it works** (`src/dos_sentinel/core/training.py`):
+
+- **Data:** `MicroserviceSimulator` runs a system of `--services` services and records `rps`, `error_rate`, `latency_ms`, `cpu_usage` and `memory_usage` every 15 simulated seconds. The label is whether each service is in an incident at that step. Training and evaluation use **different seeds**, so the model is tested on a dependency graph and incident history it never saw.
+- **Model input:** the last `--window` snapshots of every service, normalized with statistics stored in the checkpoint, plus the dependency graph.
+- **Objective:** per-service binary cross-entropy on `alpha · temporal + (1 − alpha) · graph` logits, weighted for class imbalance.
+- **Checkpoint:** weights, normalization, model shape, feature order, the training graph and the held-out metrics.
+
+**Reference result** (defaults: 20 services, 3,000 training steps, 5 epochs, seed 1; tested on seed 2):
+
+| | Precision | Recall | F1 | AUROC |
+|---|---|---|---|---|
+| Untrained | 0.903 | 0.046 | 0.088 | 0.711 |
+| Trained | 0.980 | 0.942 | 0.961 | 0.992 |
+
+**Limitations: read before quoting these numbers.** They measure detection on *simulated* data, where incidents cause large, clean metric shifts. They are not evidence of real-world performance. Evaluating on recorded incidents from real systems or public benchmark datasets is future work.
+
+Useful options: `--services`, `--steps`, `--epochs`, `--window`, `--hidden`, `--train-seed`, `--test-seed`, `--out`. Run `python scripts/train_analyzer.py --help` to see them all.
+
+The rest of this guide covers the separate, **experimental** training stack in `src/dos_sentinel/modeling/` (LSTM autoencoder, TCN, Transformer), which the API does not use.
+
+---
+
 ## 🚀 Quick Start
 
 ### Step 1: Install ML Dependencies
