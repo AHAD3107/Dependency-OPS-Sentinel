@@ -15,7 +15,7 @@ training:
   early_stopping_patience: 10
   checkpoint_dir: "checkpoints"
   log_dir: "logs"
-  device: "cuda" if torch.cuda.is_available() else "cpu"
+  device: "auto"  # "auto" picks cuda when available, else cpu; or set "cuda" / "cpu"
   
   # Data splitting ratios
   train_ratio: 0.8

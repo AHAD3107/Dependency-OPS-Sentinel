@@ -31,7 +31,10 @@ class ModelTrainer:
         """
         self.model = model
         self.config = config
-        self.device = torch.device(config.device)
+        device = config.device
+        if device == "auto":
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.device = torch.device(device)
         self.model.to(self.device)
         
         # Create output directories
