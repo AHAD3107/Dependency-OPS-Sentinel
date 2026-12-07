@@ -52,7 +52,7 @@ Or start everything with one command: `python scripts/run_dashboard.py 10`
 - **Root Cause Analysis**: Advanced causal inference with PC algorithm and Bayesian networks
 - **Dependency Graph Analysis**: Specialized GATv2 with multi-head attention for different dependency types
 - **Impact Assessment**: Automatic severity classification and business impact evaluation
-- **Automated Remediation**: Self-healing actions with rollback capabilities
+- **Automated Remediation**: Self-healing actions with rollback capabilities (opt-in, off by default)
 - **Live Web Dashboard**: Beautiful real-time monitoring interface with WebSocket updates
 
 ### 🔔 Alerting & Notifications
@@ -157,6 +157,22 @@ Dependency-OPS-Sentinel/
 ├── prometheus/                # Prometheus config for docker-compose
 └── case_study_data/           # Sample data for the e-commerce case study
 ```
+
+---
+
+## 🔒 Security
+
+The defaults are meant for running locally:
+
+- The server binds to `127.0.0.1` and accepts browser requests only from `localhost:8000`.
+- **API keys are off by default.** To require one on write endpoints (`POST /analyze`, `POST /broadcast`, `GET /collect-metrics`):
+  ```bash
+  export AUTH_ENABLED=true
+  export AUTH_API_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+  ```
+  Clients send it as an `X-API-Key` header; the bundled simulations pick up `AUTH_API_KEY` automatically.
+- With `APP_ENV=production` the server **refuses to start** unless auth is enabled with a key, `AUTH_SECRET_KEY` is changed, debug is off and CORS is not `*`.
+- **Automated remediation is off.** No remediation actions are registered by default. If you register your own and set `FEATURE_AUTO_REMEDIATION=true`, they will run automatically on detected anomalies, so review them carefully first.
 
 ---
 

@@ -144,7 +144,15 @@ Try `127.0.0.1` instead of `localhost`, and check for firewall, proxy or VPN int
 
 ## Running beyond a demo
 
-The dashboard endpoints are not hardened. Before exposing them outside your machine, put the API behind HTTPS and authentication, restrict CORS, and rate-limit `POST /broadcast`.
+Authentication is off by default so the demo works out of the box; the launchers bind to `127.0.0.1` so nothing is reachable from other machines. Before exposing the API:
+
+- Turn on API keys: `AUTH_ENABLED=true AUTH_API_KEY=<key>`. The simulations read the same `AUTH_API_KEY` variable and send it automatically.
+- Set `APP_ENV=production`, which refuses to start with unsafe settings.
+- Serve it over HTTPS behind a reverse proxy.
+
+The WebSocket stream (`/ws/metrics`) and the dashboard pages are read-only and stay public even with auth on. Rate limiting is not implemented yet.
+
+See [Security](../README.md#-security) in the README.
 
 ## Related API endpoints
 

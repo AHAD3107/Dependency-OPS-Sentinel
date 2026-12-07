@@ -4,6 +4,7 @@ Simple web-enabled simulation that works with the existing demo_simulation.
 """
 
 import asyncio
+import os
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -13,6 +14,18 @@ import aiohttp
 import json
 from datetime import datetime
 
+# Send the API key if the server has authentication enabled (same variable as the server)
+API_HEADERS = {"X-API-Key": os.environ["AUTH_API_KEY"]} if os.environ.get("AUTH_API_KEY") else {}
+_warned_unauthorized = False
+
+
+def _warn_if_unauthorized(status: int) -> None:
+    """Print a one-time hint when the API rejects our key."""
+    global _warned_unauthorized
+    if status == 401 and not _warned_unauthorized:
+        _warned_unauthorized = True
+        print("⚠️  API rejected the request (401). Set AUTH_API_KEY to the server's API key.")
+
 
 async def broadcast_metrics(api_url, data):
     """Broadcast metrics to the dashboard."""
@@ -21,9 +34,10 @@ async def broadcast_metrics(api_url, data):
             async with session.post(
                 f"{api_url}/broadcast",
                 json=data,
+                headers=API_HEADERS,
                 timeout=aiohttp.ClientTimeout(total=1)
             ) as response:
-                pass
+                _warn_if_unauthorized(response.status)
     except:
         pass  # Silently fail if API not available
 

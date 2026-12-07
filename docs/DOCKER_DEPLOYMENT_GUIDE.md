@@ -278,16 +278,20 @@ Set in `docker-compose.yml` under each service's `environment` section:
 ### DOS API Environment Variables
 ```yaml
 environment:
-  - ENVIRONMENT=development
-  - LOG_LEVEL=DEBUG
+  - APP_ENV=development
+  - APP_LOG_LEVEL=DEBUG
+  - AUTH_ENABLED=${AUTH_ENABLED:-false}
+  - AUTH_API_KEY=${AUTH_API_KEY:-}
   - K8S_NAMESPACE=default
   - CLOUD_PROVIDER=aws
   - CLOUD_REGIONS=us-east-1,us-west-2
 ```
 
 **Available Variables:**
-- `ENVIRONMENT` - deployment environment (development/staging/production)
-- `LOG_LEVEL` - logging level (DEBUG/INFO/WARNING/ERROR)
+- `APP_ENV` - deployment environment (development/staging/production). In `production` the API refuses to start with unsafe settings.
+- `APP_LOG_LEVEL` - logging level (DEBUG/INFO/WARNING/ERROR)
+- `AUTH_ENABLED`, `AUTH_API_KEY` - require an `X-API-Key` header on write endpoints
+- `APP_CORS_ORIGINS` - comma-separated browser origins allowed to call the API
 - `K8S_NAMESPACE` - Kubernetes namespace to monitor
 - `CLOUD_PROVIDER` - Cloud provider (aws/azure/gcp)
 - `CLOUD_REGIONS` - Comma-separated list of regions
@@ -298,17 +302,17 @@ environment:
 
 ### Production Deployment
 
-1. **Change default passwords:**
-   ```yaml
-   grafana:
-     environment:
-       - GF_SECURITY_ADMIN_PASSWORD=StrongPassword123!
-   ```
+By default every port in `docker-compose.yml` is published on `127.0.0.1` only, so the stack is not reachable from other machines.
+
+1. **Change default passwords:** set `GRAFANA_ADMIN_PASSWORD` before `docker-compose up`.
 
 2. **Enable authentication in DOS:**
-   - Edit `config.yaml`
-   - Set `auth.enabled: true`
-   - Change `auth.secret_key`
+   ```bash
+   export APP_ENV=production AUTH_ENABLED=true
+   export AUTH_API_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+   export AUTH_SECRET_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+   ```
+   With `APP_ENV=production` the API will not start unless auth is on with a key, the secret key is changed, debug is off and CORS is not `*`.
 
 3. **Use HTTPS:**
    - Add reverse proxy (nginx/traefik)

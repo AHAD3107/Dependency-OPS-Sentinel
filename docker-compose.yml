@@ -3,13 +3,17 @@ version: '3.8'
 services:
   app:
     build: .
+    # Ports are published on localhost only. To expose the stack, enable auth
+    # (AUTH_ENABLED=true, AUTH_API_KEY) and put it behind a reverse proxy with TLS.
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - .:/app
     environment:
-      - ENVIRONMENT=development
-      - LOG_LEVEL=DEBUG
+      - APP_ENV=development
+      - APP_LOG_LEVEL=DEBUG
+      - AUTH_ENABLED=${AUTH_ENABLED:-false}
+      - AUTH_API_KEY=${AUTH_API_KEY:-}
       - K8S_NAMESPACE=default
       - CLOUD_PROVIDER=aws
       - CLOUD_REGIONS=us-east-1,us-west-2
@@ -23,7 +27,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     networks:
@@ -33,7 +37,7 @@ services:
   prometheus:
     image: prom/prometheus:latest
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./prometheus:/etc/prometheus
       - prometheus_data:/prometheus
@@ -49,11 +53,12 @@ services:
   grafana:
     image: grafana/grafana:latest
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - grafana_data:/var/lib/grafana
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=admin
+      # Override with GRAFANA_ADMIN_PASSWORD; Grafana asks you to change "admin" on first login
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
       - GF_USERS_ALLOW_SIGN_UP=false
     depends_on:
       - prometheus

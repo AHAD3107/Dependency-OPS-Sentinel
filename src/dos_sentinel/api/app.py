@@ -1,4 +1,5 @@
-from fastapi import FastAPI, HTTPException, Depends, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Depends, Security, WebSocket, WebSocketDisconnect
+from fastapi.security import APIKeyHeader
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -10,6 +11,7 @@ import logging
 import os
 import asyncio
 import json
+import secrets
 from datetime import datetime
 
 # Dashboard pages ship inside the package so they work from any install
@@ -37,7 +39,27 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 logger.info(f"Starting DOS API in {config.app.environment} mode")
-logger.info(f"Configuration loaded from: {config}")
+logger.info(
+    f"Auth {'enabled' if config.auth.enabled else 'DISABLED'}; "
+    f"CORS origins: {config.app.cors_origins}; "
+    f"auto-remediation {'ENABLED' if config.features.enable_auto_remediation else 'disabled'}"
+)
+
+# Refuse to start a production deployment with unsafe settings
+if config.app.environment == "production":
+    _problems = config.security_problems()
+    if _problems:
+        raise RuntimeError(
+            "Refusing to start in production with unsafe configuration:\n  - "
+            + "\n  - ".join(_problems)
+        )
+elif config.auth.enabled and not config.auth.api_key:
+    raise RuntimeError("auth.enabled is true but no API key is set (set AUTH_API_KEY)")
+elif not config.auth.enabled:
+    logger.warning(
+        "API authentication is disabled. Write endpoints are open to anyone who can reach "
+        "this server. Keep it bound to localhost, or set AUTH_ENABLED=true and AUTH_API_KEY."
+    )
 
 app = FastAPI(
     title=config.openapi.title,
@@ -46,14 +68,26 @@ app = FastAPI(
     debug=config.app.debug
 )
 
-# Add CORS middleware
+# CORS: only the configured origins may call the API from a browser
+_cors_wildcard = "*" in config.app.cors_origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # TODO: Configure from config in production
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=config.app.cors_origins,
+    allow_credentials=not _cors_wildcard,  # browsers reject credentials with a wildcard
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-API-Key"],
 )
+
+# API key authentication for write / data-collection endpoints
+_api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+async def require_api_key(api_key: Optional[str] = Security(_api_key_header)) -> None:
+    """Reject the request unless auth is disabled or a valid X-API-Key header is sent."""
+    if not config.auth.enabled:
+        return
+    if not api_key or not secrets.compare_digest(api_key, config.auth.api_key or ""):
+        raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 # Initialize core components
 # Get analyzer configuration from config
@@ -66,7 +100,8 @@ analyzer = DependencyGraphAnalyzer(
     input_dim=analyzer_config.input_dim,
     hidden_dim=analyzer_config.hidden_dim,
     window_size=analyzer_config.window_size,
-    use_specialized_gat=analyzer_config.use_specialized_gat
+    use_specialized_gat=analyzer_config.use_specialized_gat,
+    auto_remediate=config.features.enable_auto_remediation,
 )
 impact_analyzer = ImpactAnalyzer()
 
@@ -156,7 +191,7 @@ async def health_check():
         "timestamp": datetime.utcnow().isoformat()
     }
 
-@app.post("/analyze", response_model=AnalysisResponse)
+@app.post("/analyze", response_model=AnalysisResponse, dependencies=[Depends(require_api_key)])
 async def analyze_component(request: AnalysisRequest):
     """
     Analyze a component's metrics and return anomaly detection results.
@@ -205,9 +240,9 @@ async def analyze_component(request: AnalysisRequest):
         
     except Exception as e:
         logger.error(f"Error in analysis: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Analysis failed; see server logs")
 
-@app.get("/collect-metrics")
+@app.get("/collect-metrics", dependencies=[Depends(require_api_key)])
 async def collect_metrics():
     """
     Collect metrics from all configured data sources.
@@ -217,7 +252,7 @@ async def collect_metrics():
         return {"status": "success", "data": metrics}
     except Exception as e:
         logger.error(f"Error collecting metrics: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Metric collection failed; see server logs")
 
 # WebSocket connection manager
 class ConnectionManager:
@@ -251,7 +286,7 @@ async def websocket_endpoint(websocket: WebSocket):
     except WebSocketDisconnect:
         manager.disconnect(websocket)
 
-@app.post("/broadcast")
+@app.post("/broadcast", dependencies=[Depends(require_api_key)])
 async def broadcast_metrics(data: dict):
     """Broadcast metrics to all connected WebSocket clients."""
     await manager.broadcast(data)
