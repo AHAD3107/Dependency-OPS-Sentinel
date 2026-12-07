@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Docker image moved back to Python 3.12: the container did not start on the Python 3.15 base image introduced in #11.
+
 ## [0.2.0] - 2026-12-06
 
 First public release as an open-source project.
