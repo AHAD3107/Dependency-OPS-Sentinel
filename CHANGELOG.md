@@ -7,9 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- `POST /analyze` now runs the analyzer on a snapshot of the whole service graph (`metrics` per service plus `edges`) and returns per-service anomaly probabilities, root causes by service name, severity and recommendations. Each distinct graph keeps its own history window (#17).
 - Training for `DependencyGraphAnalyzer`: `scripts/train_analyzer.py` and `dos_sentinel.core.training` generate labelled data from the simulator, train with class-weighted BCE, evaluate on an unseen simulated system (precision, recall, F1, AUROC) and save a checkpoint. The API loads it from `ml_models.anomaly_detection.model_path`, and `/health` reports `model_trained` (#16).
 
 ### Changed
+- **Breaking:** `POST /analyze` takes a system snapshot instead of `{component_id, metrics}`, and its response format changed accordingly (#17).
+- The adaptive threshold now tracks the distribution of all services' scores instead of the per-step maximum, which drove it to ~1 whenever any service had an incident. Services are flagged above both the adaptive threshold and `min_anomaly_score` (default 0.5 in the API).
+- PC causal discovery caps conditioning sets at 3 variables; unbounded search took ~20 s per call on a 20-service graph.
+- Requires pydantic 2.
 - The temporal model now scores each service's history window instead of only the latest snapshot, and the analyzer normalizes inputs with statistics stored in its checkpoint. Combined scores are probabilities in [0, 1].
 
 ### Fixed

@@ -11,9 +11,24 @@ client = TestClient(app)
 
 # Test data
 TEST_ANALYSIS_REQUEST = {
-    "component_id": "test-service-1",
-    "metrics": {"cpu_usage": 0.9, "memory_usage": 0.85, "latency_ms": 450, "error_rate": 0.15},
-    "metadata": {"environment": "production", "can_rollback": True, "has_redundancy": False},
+    "metrics": {
+        "gateway": {
+            "rps": 900,
+            "error_rate": 0.01,
+            "latency_ms": 40,
+            "cpu_usage": 30,
+            "memory_usage": 40,
+        },
+        "orders": {
+            "rps": 120,
+            "error_rate": 0.15,
+            "latency_ms": 450,
+            "cpu_usage": 90,
+            "memory_usage": 85,
+        },
+    },
+    "edges": [["gateway", "orders"]],
+    "metadata": {"environment": "production"},
 }
 
 # Mock data for data collection
@@ -66,55 +81,48 @@ def test_health_check():
 
 @pytest.mark.asyncio
 async def test_analyze_endpoint():
-    """Test the analyze endpoint with a valid request."""
-    with (
-        patch("dos_sentinel.api.app.analyzer") as mock_analyzer,
-        patch("dos_sentinel.api.app.impact_analyzer") as mock_impact_analyzer,
+    """A valid snapshot returns per-service scores and the response contract."""
+    response = client.post("/analyze", json=TEST_ANALYSIS_REQUEST)
+
+    assert response.status_code == 200
+    data = response.json()
+    for key in (
+        "model_trained",
+        "warming_up",
+        "threshold",
+        "services",
+        "root_causes",
+        "severity",
+        "recommendations",
+        "timestamp",
     ):
-
-        # Setup mock responses
-        mock_analyzer.return_value = (0.85, 0.75)  # anomaly_score, root_cause_confidence
-        mock_impact_analyzer.analyze_impact.return_value = {
-            "severity": "critical",
-            "recommendations": [
-                "Immediate action required: CRITICAL severity issue detected",
-                "Recommended action: Rollback recent changes to this component",
-            ],
-        }
-
-        # Make the request
-        response = client.post("/analyze", json=TEST_ANALYSIS_REQUEST)
-
-        # Verify the response
-        assert response.status_code == 200
-        data = response.json()
-
-        # Check the response structure
-        assert "component_id" in data
-        assert "anomaly_score" in data
-        assert "root_cause_confidence" in data
-        assert "severity" in data
-        assert "recommendations" in data
-        assert "timestamp" in data
-
-        # Check specific values
-        assert data["component_id"] == "test-service-1"
-        assert data["severity"] == "critical"
-        assert len(data["recommendations"]) > 0
+        assert key in data
+    assert [s["name"] for s in data["services"]] == ["gateway", "orders"]
+    assert all(0.0 <= s["anomaly_score"] <= 1.0 for s in data["services"])
+    # First snapshot for this graph: not enough history to flag anything yet
+    assert data["warming_up"] is True
+    assert not any(s["is_anomaly"] for s in data["services"])
 
 
 @pytest.mark.asyncio
 async def test_analyze_endpoint_invalid_request():
-    """Test the analyze endpoint with an invalid request."""
-    # Missing required field 'component_id'
-    invalid_request = {"metrics": {"cpu_usage": 0.9}}
-    response = client.post("/analyze", json=invalid_request)
-    assert response.status_code == 422  # Validation error
-
-    # Invalid metrics type
-    invalid_request = {"component_id": "test", "metrics": "not_a_dict"}
-    response = client.post("/analyze", json=invalid_request)
+    """Malformed snapshots are rejected with 422."""
+    # Missing metrics
+    assert client.post("/analyze", json={"edges": []}).status_code == 422
+    # Old single-component format is no longer accepted
+    old = {"component_id": "x", "metrics": {"cpu_usage": 0.9}}
+    assert client.post("/analyze", json=old).status_code == 422
+    # A service missing a required metric
+    bad = {"metrics": {"a": {"rps": 1, "error_rate": 0, "latency_ms": 1, "cpu_usage": 1}}}
+    assert client.post("/analyze", json=bad).status_code == 422
+    # Service names with characters that could forge log lines
+    newline = {"metrics": {"a\nFAKE LOG LINE": TEST_ANALYSIS_REQUEST["metrics"]["gateway"]}}
+    assert client.post("/analyze", json=newline).status_code == 422
+    # Edges that reference unknown services
+    unknown = {**TEST_ANALYSIS_REQUEST, "edges": [["gateway", "nope"]]}
+    response = client.post("/analyze", json=unknown)
     assert response.status_code == 422
+    assert "nope" in response.text
 
 
 @pytest.mark.asyncio
