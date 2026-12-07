@@ -1,0 +1,14 @@
+name: Question
+description: Ask how to use or set up DOS
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: Please check the [documentation index](https://github.com/learningdebunked/Dependency-OPS-Sentinel/blob/main/docs/README.md) first; your answer may already be there.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you're trying to do, what you've tried, and where you got stuck.
+    validations:
+      required: true

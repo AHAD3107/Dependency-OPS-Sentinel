@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to this project are documented here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). While the version is `0.x`, minor releases may include breaking changes; they are always listed below.
+
+## [Unreleased]
+
+### Added
+- MIT `LICENSE` file and `CITATION.cff` (#4).
+- API-key authentication (`AUTH_ENABLED`, `AUTH_API_KEY`, `X-API-Key` header) for `POST /analyze`, `POST /broadcast` and `GET /collect-metrics` (#8).
+- Configurable CORS origins (`app.cors_origins` / `APP_CORS_ORIGINS`) (#8).
+- Production safety check: with `APP_ENV=production` the server refuses to start with unsafe settings (#8).
+- Optional dependency groups: `viz`, `modeling`, `dev`, `docs`, `all` (#7).
+- Documentation index (`docs/README.md`) and a single dashboard guide (`docs/DASHBOARD.md`) (#6).
+- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue and pull request templates.
+
+### Changed
+- **Breaking:** the package is now published as `dependency-ops-sentinel` and imported as `dos_sentinel` (was `dos`). Update imports and run the server with `uvicorn dos_sentinel.api.app:app` (#7).
+- **Breaking:** automated remediation is opt-in. `DependencyGraphAnalyzer` only remediates when created with `auto_remediate=True` and explicit `remediation_actions`; the built-in `systemctl restart` action was removed and is available as `example_systemd_restart_action()` (#8).
+- `pyproject.toml` is the single source of dependencies; `setup.py` and `requirements*.txt` were removed. Unused core dependencies (kafka-python, redis, kubernetes, prometheus-client, pytorch-lightning) were dropped (#7).
+- The server binds to `127.0.0.1` by default; `docker-compose.yml` publishes ports on localhost only (#8).
+- Dashboard pages moved into the package (`src/dos_sentinel/web/`) so they work from a regular install (#7).
+- Repository reorganized into `scripts/`, `paper/`, `docs/images/` and `simulations/` (#6).
+
+### Fixed
+- `pip install .` did not install any dependencies (#7).
+- The full configuration, including the secret key, was written to the startup log (#8).
+- API error responses exposed internal exception messages (#8).
+- `docker-compose.yml` used environment variable names the app ignored (#8).
+- `scripts/generate_visualizations.py` crashed on current pandas (#6).
+- `config.yaml` was committed despite being listed in `.gitignore` (#5).
+- Deprecated `datetime.utcnow()` usage in `monitor_simulation.py` (#3).
+
+### Removed
+- Stray, empty and generated files from the repository root; internal fix notes from `docs/` (#5, #6).
+
+## 0.1.0 (untagged)
+
+The research prototype accompanying the paper, as it stood before this changelog was started. It was never tagged or published.
+
+### Added
+- Dependency graph analyzer combining GATv2 graph attention with a bidirectional LSTM temporal model.
+- Root cause analysis with the PC causal discovery algorithm and graph propagation.
+- Guarded remediation manager with verification and rollback.
+- Alert manager with deduplication and suppression; email notifier.
+- FastAPI server with a live WebSocket dashboard driven by microservice simulations.
+- Experimental training stack (LSTM autoencoder, TCN, Transformer).
+- E-commerce case study and publication figures.
+
+[Unreleased]: https://github.com/learningdebunked/Dependency-OPS-Sentinel/commits/main

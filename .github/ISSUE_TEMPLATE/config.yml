@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/learningdebunked/Dependency-OPS-Sentinel/security/policy
+    about: Please report security issues privately. See SECURITY.md.
+  - name: Documentation
+    url: https://github.com/learningdebunked/Dependency-OPS-Sentinel/blob/main/docs/README.md
+    about: Guides for installation, the dashboard, training models and deployment.
