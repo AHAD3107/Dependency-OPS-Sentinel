@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- Training for `DependencyGraphAnalyzer`: `scripts/train_analyzer.py` and `dos_sentinel.core.training` generate labelled data from the simulator, train with class-weighted BCE, evaluate on an unseen simulated system (precision, recall, F1, AUROC) and save a checkpoint. The API loads it from `ml_models.anomaly_detection.model_path`, and `/health` reports `model_trained` (#16).
+
+### Changed
+- The temporal model now scores each service's history window instead of only the latest snapshot, and the analyzer normalizes inputs with statistics stored in its checkpoint. Combined scores are probabilities in [0, 1].
+
 ### Fixed
 - `DependencyGraphAnalyzer.forward()` crashed from its second call onward: the adaptive threshold was called with an unsupported argument and its result dict was compared to a tensor, root cause scoring called `.numpy()` on a tensor that required grad, and the PC algorithm treated time samples as variables (producing root causes for services that don't exist). Tests now run the full pipeline without mocks.
 - `metadata={"is_deployment": True}` now relaxes the anomaly threshold after deployments, as the paper describes.
