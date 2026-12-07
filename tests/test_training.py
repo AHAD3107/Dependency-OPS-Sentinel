@@ -66,7 +66,9 @@ def test_api_reports_whether_the_model_is_trained(tmp_path, monkeypatch):
     assert client.get("/health").json()["model_trained"] is False
 
     train = _small_dataset(seed=1, steps=60)
-    path = save_checkpoint(build_analyzer(train, window_size=6, hidden_dim=16), tmp_path / "m.pt", train)
+    path = save_checkpoint(
+        build_analyzer(train, window_size=6, hidden_dim=16), tmp_path / "m.pt", train
+    )
     monkeypatch.setattr(app_module.config.ml_models.anomaly_detection, "model_path", str(path))
     loaded, trained = app_module._load_analyzer()
     assert trained is True

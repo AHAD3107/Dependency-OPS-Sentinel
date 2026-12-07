@@ -41,8 +41,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     started = time.time()
-    print(f"Simulating {args.services} services: train seed {args.train_seed}, "
-          f"test seed {args.test_seed}")
+    print(
+        f"Simulating {args.services} services: train seed {args.train_seed}, "
+        f"test seed {args.test_seed}"
+    )
     train = generate_dataset(args.services, args.steps, seed=args.train_seed)
     test = generate_dataset(args.services, args.test_steps, seed=args.test_seed)
     print(f"  incident rate: train {train.positive_rate:.1%}, test {test.positive_rate:.1%}")
