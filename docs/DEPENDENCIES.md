@@ -45,7 +45,7 @@ pip install -e .
 
 ## Python versions
 
-Python 3.9 or newer is required.
+Python 3.10 or newer is required (tested on 3.10–3.13).
 
 ## Updating dependencies
 

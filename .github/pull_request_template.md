@@ -18,8 +18,8 @@ Fixes #
 
 ## Checklist
 
-- [ ] `pytest` passes for the areas I touched, and I didn't add new failures
-- [ ] Files I changed are formatted with `black` and `isort`, and `flake8` is clean for them
+- [ ] `pytest` passes
+- [ ] `pre-commit run --all-files` passes
 - [ ] I added or updated tests where it makes sense
 - [ ] I updated the docs for user-visible changes
 - [ ] I added an entry under **Unreleased** in `CHANGELOG.md` for user-visible changes

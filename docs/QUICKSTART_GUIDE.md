@@ -20,7 +20,7 @@
 ## 🎯 Prerequisites
 
 ### Required Software
-- **Python 3.9 or higher** (Check: `python3 --version`)
+- **Python 3.10 or higher** (Check: `python3 --version`)
 - **pip** (Python package installer)
 - **Git** (for cloning the repository)
 
@@ -636,7 +636,7 @@ curl http://localhost:8000/health
 
 Before reporting issues, verify:
 
-- [ ] Python 3.9+ installed
+- [ ] Python 3.10+ installed
 - [ ] Virtual environment activated
 - [ ] All dependencies installed (`pip install -e .`)
 - [ ] Configuration files created (config.yaml, .env)
