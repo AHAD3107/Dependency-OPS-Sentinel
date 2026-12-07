@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+First public release as an open-source project.
+
 ### Added
 - MIT `LICENSE` file and `CITATION.cff` (#4).
 - API-key authentication (`AUTH_ENABLED`, `AUTH_API_KEY`, `X-API-Key` header) for `POST /analyze`, `POST /broadcast` and `GET /collect-metrics` (#8).
@@ -14,10 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Optional dependency groups: `viz`, `modeling`, `dev`, `docs`, `all` (#7).
 - Documentation index (`docs/README.md`) and a single dashboard guide (`docs/DASHBOARD.md`) (#6).
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue and pull request templates (#9).
-- GitHub Actions CI (pre-commit, tests on Python 3.10–3.13 and macOS/Windows, package build), CodeQL, Dependabot and pre-commit hooks.
+- GitHub Actions CI (pre-commit, tests on Python 3.10–3.13 and macOS/Windows, package build), CodeQL, Dependabot and pre-commit hooks (#10).
+- Release workflow: tagging `vX.Y.Z` publishes to PyPI, creates a GitHub release and pushes a Docker image to GHCR.
+- `.dockerignore`, so local `.env`/`config.yaml` files and the `.git` directory are no longer copied into Docker images.
 
 ### Changed
-- README rewritten: clearer pitch, one-command quick start, architecture diagram and an honest project status table.
+- README rewritten: clearer pitch, one-command quick start, architecture diagram and an honest project status table (#12).
 - **Breaking:** Python 3.10 or newer is required (3.9 is end-of-life).
 - Code formatted with black and isort across the repository.
 - Docker image uses Python 3.12 and CPU-only PyTorch.
@@ -29,7 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Repository reorganized into `scripts/`, `paper/`, `docs/images/` and `simulations/` (#6).
 
 ### Fixed
-- `scripts/run_dashboard.py` and `scripts/start_dashboard.sh` crashed on startup: `web_simulation.py` called a non-existent `check_incident_status()` and read missing incident fields. The launcher could also hang once the server's unread output pipe filled up.
+- `scripts/run_dashboard.py` and `scripts/start_dashboard.sh` crashed on startup: `web_simulation.py` called a non-existent `check_incident_status()` and read missing incident fields. The launcher could also hang once the server's unread output pipe filled up (#12).
 - `dos_sentinel.modeling` could not be imported (syntax errors, missing imports and package files).
 - The microservice simulator crashed whenever a spontaneous incident started.
 - `core.rca.advanced_rca` referenced `StandardScaler` and `RandomForestRegressor` without importing them.
@@ -58,4 +64,5 @@ The research prototype accompanying the paper, as it stood before this changelog
 - Experimental training stack (LSTM autoencoder, TCN, Transformer).
 - E-commerce case study and publication figures.
 
-[Unreleased]: https://github.com/learningdebunked/Dependency-OPS-Sentinel/commits/main
+[Unreleased]: https://github.com/learningdebunked/Dependency-OPS-Sentinel/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/learningdebunked/Dependency-OPS-Sentinel/releases/tag/v0.2.0

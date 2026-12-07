@@ -294,7 +294,7 @@ GET /health
 ```json
 {
   "status": "healthy",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "timestamp": "2025-10-19T14:30:00.000Z"
 }
 ```

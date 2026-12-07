@@ -88,3 +88,24 @@ jobs:
         with:
           name: dist
           path: dist/
+
+  docker:
+    name: Build Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: dos:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Start the container and check it responds
+        run: |
+          docker run -d --name dos -p 8000:8000 dos:ci
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8000/health && break; sleep 2; done
+          curl -sf -o /dev/null http://127.0.0.1:8000/
+          docker logs dos | tail -20

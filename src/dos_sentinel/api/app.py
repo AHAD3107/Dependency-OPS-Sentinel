@@ -18,6 +18,7 @@ from pydantic import BaseModel
 # Dashboard pages ship inside the package so they work from any install
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
+from dos_sentinel import __version__
 from dos_sentinel.config import Config, get_config
 from dos_sentinel.core.alerting import AlertManager, create_notifier
 from dos_sentinel.core.analyzer import DependencyGraphAnalyzer, ImpactAnalyzer, TemporalAnalyzer
@@ -66,7 +67,7 @@ elif not config.auth.enabled:
 app = FastAPI(
     title=config.openapi.title,
     description=config.openapi.description,
-    version=config.openapi.version,
+    version=__version__,
     debug=config.app.debug,
 )
 
@@ -191,7 +192,7 @@ class AnalysisResponse(BaseModel):
 @app.get("/health", response_model=HealthCheckResponse)
 async def health_check():
     """Health check endpoint."""
-    return {"status": "healthy", "version": "0.1.0", "timestamp": datetime.utcnow().isoformat()}
+    return {"status": "healthy", "version": __version__, "timestamp": datetime.utcnow().isoformat()}
 
 
 @app.post("/analyze", response_model=AnalysisResponse, dependencies=[Depends(require_api_key)])

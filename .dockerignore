@@ -1,0 +1,27 @@
+# Keep the build context small and keep local secrets out of the image
+.git
+.github
+**/__pycache__
+**/*.py[cod]
+*.egg-info
+build/
+dist/
+venv/
+.venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Local configuration and secrets: pass them at runtime instead
+.env
+config.yaml
+
+# Not needed at runtime
+paper/
+docs/
+tests/
+*.md
+!README.md
