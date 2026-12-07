@@ -108,4 +108,6 @@ jobs:
           docker run -d --name dos -p 8000:8000 dos:ci
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:8000/health && break; sleep 2; done
           curl -sf -o /dev/null http://127.0.0.1:8000/
-          docker logs dos | tail -20
+      - name: Show container logs
+        if: always()
+        run: docker logs dos 2>&1 | tail -50
