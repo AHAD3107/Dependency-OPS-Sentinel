@@ -88,7 +88,7 @@ Each step corresponds to an algorithm in the [research paper](paper/paper.tex). 
 | Guarded remediation | 🟡 Opt-in | Framework works; no actions ship by default ([why](#-security)) |
 | Live dashboard + WebSocket API | ✅ Implemented | Driven by simulated data |
 | Microservice simulator | ✅ Implemented | Realistic traffic, failure modes, cascading incidents |
-| `POST /analyze` endpoint | 🔴 Stub | Returns fixed scores; not yet wired to the analyzer |
+| `POST /analyze` endpoint | ✅ Implemented | Scores a snapshot of your service graph: per-service anomaly probabilities and root causes by name. See the [example](docs/MODEL_TRAINING_GUIDE.md#analyze-a-snapshot-through-the-api) |
 | Kubernetes / cloud metric ingestion | 🔴 Stub | Connectors return mock data |
 | Prometheus `/metrics` endpoint | 🔴 Planned | `prometheus.yml` already expects it |
 | Training stack (`modeling/`) | 🧪 Experimental | LSTM autoencoder, TCN, Transformer, multi-GPU training |

@@ -124,6 +124,19 @@ class MLModelsConfig(BaseModel):
         use_specialized_gat: bool = Field(
             default=False, description="Use specialized GAT with multi-type attention heads"
         )
+        min_anomaly_score: float = Field(
+            default=0.5,
+            ge=0.0,
+            le=1.0,
+            description="A service is only flagged when its anomaly probability is above both "
+            "the adaptive threshold and this floor",
+        )
+        max_tracked_graphs: int = Field(
+            default=8,
+            ge=1,
+            description="POST /analyze keeps one sliding window per distinct service graph; "
+            "the least recently used graph is dropped beyond this many",
+        )
 
     anomaly_detection: ModelConfig = ModelConfig(model_path="models/anomaly_detection.pt")
     root_cause_analysis: RCAModelConfig = RCAModelConfig(model_path="models/root_cause.pt")

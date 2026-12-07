@@ -55,6 +55,38 @@ The API loads `ml_models.anomaly_detection.model_path` (default `models/anomaly_
 
 Useful options: `--services`, `--steps`, `--epochs`, `--window`, `--hidden`, `--train-seed`, `--test-seed`, `--out`. Run `python scripts/train_analyzer.py --help` to see them all.
 
+### Analyze a snapshot through the API
+
+With the API running (and a trained model in `models/`), send the current metrics of every service plus the dependency edges once per scrape interval:
+
+```bash
+curl -s -X POST http://localhost:8000/analyze -H 'Content-Type: application/json' -d '{
+  "metrics": {
+    "gateway":  {"rps": 950, "error_rate": 0.01, "latency_ms": 40,  "cpu_usage": 35, "memory_usage": 40},
+    "orders":   {"rps": 120, "error_rate": 0.18, "latency_ms": 900, "cpu_usage": 92, "memory_usage": 71},
+    "payments": {"rps": 110, "error_rate": 0.02, "latency_ms": 80,  "cpu_usage": 40, "memory_usage": 50}
+  },
+  "edges": [["gateway", "orders"], ["orders", "payments"]]
+}'
+```
+
+The response contains:
+
+- `services`: each service's `anomaly_score` (a probability from 0 to 1) and `is_anomaly`.
+- `root_causes`: ranked by service name.
+- `severity` and `recommendations`.
+- `model_trained` and `warming_up` flags.
+
+Things to know:
+
+- **History matters.** Each distinct graph (set of services and edges) keeps its own sliding window, so the first ~10 snapshots return `warming_up: true` and flag nothing.
+- **Flagging rule:** a service is flagged when its probability is above both the adaptive threshold and `ml_models.analyzer.min_anomaly_score` (default 0.5).
+- **Units** must match training: `error_rate` 0–1, `cpu_usage`/`memory_usage` in percent, `latency_ms` in milliseconds.
+- **The model only knows the simulator.** It was trained on simulated services, whose traffic levels and latencies won't match yours. Expect false alarms on real systems until you retrain on your own metrics (see #18 for Prometheus ingestion).
+- **Persistent problems become the baseline.** The threshold adapts to recent history, so a service that has been degraded since the first snapshot gets treated as normal for that graph.
+- `root_causes` lists only flagged services, ranked by Algorithm 2's score.
+- With `AUTH_ENABLED=true`, send `X-API-Key`.
+
 The rest of this guide covers the separate, **experimental** training stack in `src/dos_sentinel/modeling/` (LSTM autoencoder, TCN, Transformer), which the API does not use.
 
 ---

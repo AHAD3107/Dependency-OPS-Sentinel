@@ -27,8 +27,16 @@ class PCAlgorithm:
     Based on the paper: "Causation, Prediction, and Search" by Spirtes, Glymour, and Scheines.
     """
 
-    def __init__(self, alpha: float = 0.05):
+    def __init__(self, alpha: float = 0.05, max_cond_size: int = 3):
+        """
+        Args:
+            alpha: significance level for the conditional-independence tests.
+            max_cond_size: largest conditioning set to test. Unbounded PC is exponential in
+                the number of variables (a 20-service graph took ~20 s per call), so the
+                search depth is capped, as in most practical PC implementations.
+        """
         self.alpha = alpha
+        self.max_cond_size = max_cond_size
         self.graph = None
 
     def fit(self, data: np.ndarray) -> "PCAlgorithm":
@@ -41,15 +49,17 @@ class PCAlgorithm:
 
     def _learn_skeleton(self, data: np.ndarray) -> nx.Graph:
         """Learn the skeleton of the causal graph."""
-        n_vars = data.shape[1]
+        n_samples, n_vars = data.shape
         graph = nx.complete_graph(n_vars, nx.Graph())
+        # The partial-correlation test needs n_samples > |S| + 3
+        max_depth = max(0, min(self.max_cond_size, n_samples - 4))
 
         # Test for conditional independence
         for i, j in list(graph.edges()):
             neighbors = set(graph.neighbors(i)) - {j}
 
             # Try conditioning on larger and larger sets
-            for d in range(len(neighbors) + 1):
+            for d in range(min(len(neighbors), max_depth) + 1):
                 for S in combinations(neighbors, d):
                     if self._is_conditionally_independent(data, i, j, list(S)):
                         if graph.has_edge(i, j):
@@ -289,11 +299,13 @@ class DependencyGraphAnalyzer(nn.Module):
         use_specialized_gat: bool = False,
         auto_remediate: bool = False,
         remediation_actions: Optional[List[Dict]] = None,
+        min_anomaly_score: float = 0.0,
     ):
         super().__init__()
         self.num_nodes = num_nodes
         self.input_dim = input_dim
         self.window_size = window_size
+        self.min_anomaly_score = min_anomaly_score
         self.alpha = alpha
         self.use_specialized_gat = use_specialized_gat
         self.auto_remediate = auto_remediate
@@ -330,8 +342,11 @@ class DependencyGraphAnalyzer(nn.Module):
         # Temporal analysis
         self.temporal_analyzer = TemporalAnalyzer(input_dim)
 
-        # Adaptive thresholding
-        self.thresholder = AdaptiveThreshold()
+        # Adaptive thresholding over the recent distribution of all services' scores:
+        # at least 30 steps of history, flagging starts after 10 steps of warm-up
+        self.thresholder = AdaptiveThreshold(
+            window_size=max(window_size, 30) * num_nodes, warmup_period=10 * num_nodes
+        )
 
         # Causal analysis
         self.pc_algorithm = PCAlgorithm()
@@ -405,7 +420,8 @@ class DependencyGraphAnalyzer(nn.Module):
         threshold = self._compute_threshold(combined_scores, metadata)
 
         # Detect anomalies (Algorithm 1, lines 14-16)
-        is_anomaly = combined_scores > threshold
+        # (with an optional probability floor so near-zero noise isn't flagged)
+        is_anomaly = combined_scores > max(threshold, self.min_anomaly_score)
 
         # Perform root cause analysis if anomalies detected
         root_causes = []
@@ -502,7 +518,12 @@ class DependencyGraphAnalyzer(nn.Module):
         timestamp = metadata.get("timestamp") or datetime.now()
         if metadata.get("is_deployment"):
             self.thresholder.update_context(timestamp, is_deployment=True)
-        result = self.thresholder.update(scores.max().item(), timestamp=timestamp)
+        # Feed every service's score, so the threshold reflects how scores are normally
+        # distributed across services. (Tracking only the per-step maximum drove the
+        # threshold to ~1 whenever any service was in an incident, so nothing was flagged.)
+        result = {}
+        for value in scores.detach().flatten().tolist():
+            result = self.thresholder.update(value, timestamp=timestamp)
         threshold = result.get("threshold")
         return float("inf") if threshold is None else float(threshold)
 
