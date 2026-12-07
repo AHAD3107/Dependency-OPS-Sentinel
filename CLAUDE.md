@@ -63,7 +63,7 @@ The core engine lives in a single module, [src/dos_sentinel/core/analyzer.py](sr
 
 `SpecializedGATv2` ([src/dos_sentinel/core/graph_models.py](src/dos_sentinel/core/graph_models.py)) uses four parallel attention heads specialized for performance / error-propagation / resource-contention / traffic dependency types. `ImpactAnalyzer` (also in `analyzer.py`) maps anomaly scores to severity tiers and generates remediation recommendations.
 
-**Important:** the `POST /analyze` endpoint in `app.py` currently returns **hardcoded mock scores** (`anomaly_score = 0.85`) and does not yet run the analyzer — wiring real inference through `DependencyGraphAnalyzer.forward()` is unfinished. Treat `/analyze` as a stub when reasoning about behavior.
+**Important:** `DependencyGraphAnalyzer` has **no trained weights and no training loop** — the pipeline runs end to end (tested in `tests/test_analyzer.py::test_dependency_graph_analyzer_full_pipeline`), but scores from random weights are not meaningful. The `POST /analyze` endpoint in `app.py` currently returns **hardcoded mock scores** (`anomaly_score = 0.85`) and does not yet run the analyzer — wiring real inference through `DependencyGraphAnalyzer.forward()` is unfinished. Treat `/analyze` as a stub when reasoning about behavior.
 
 ### Supporting subsystems
 - **Config** ([src/dos_sentinel/config.py](src/dos_sentinel/config.py)) — Pydantic models loaded from `config.yaml` then **overridden by environment variables** (env always wins; see `_override_with_env_vars`, e.g. `APP_PORT`, `K8S_ENABLED`, `CLOUD_PROVIDER`). Access via the cached `get_config()` singleton; `reload_config()` rebuilds it. The analyzer's shape (`num_nodes`, `input_dim`, `hidden_dim`, `window_size`) comes from `config.ml_models.analyzer`.
