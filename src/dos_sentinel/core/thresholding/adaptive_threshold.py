@@ -47,7 +47,6 @@ class AdaptiveThreshold:
         self.last_deployment_time: Optional[datetime] = None
         self.deployment_decay = 0.9
 
-        
         self.current_hour: int = 0
         self.current_weekday: int = 0
         self.custom_factors: Dict[str, float] = {}
