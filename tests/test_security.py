@@ -90,7 +90,7 @@ def _anomalous_analyzer(**kwargs):
     analyzer = DependencyGraphAnalyzer(num_nodes=3, input_dim=4, hidden_dim=8, **kwargs)
     analyzer.remediation_manager.execute_remediation = MagicMock(return_value=True)
     # Force every node to look anomalous
-    analyzer._compute_threshold = lambda scores, metadata: torch.full_like(scores, -1.0)
+    analyzer._compute_threshold = lambda scores, metadata: -1.0
     analyzer._identify_root_causes = lambda scores, edge_index: ["service_failure:0"]
     return analyzer
 

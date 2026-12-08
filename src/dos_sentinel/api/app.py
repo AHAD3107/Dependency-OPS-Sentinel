@@ -1,27 +1,35 @@
 import asyncio
 import json
 import logging
+import math
 import os
+import re
 import secrets
+import threading
+from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import numpy as np
+import torch
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Security, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 # Dashboard pages ship inside the package so they work from any install
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 from dos_sentinel import __version__
+from dos_sentinel.api.metrics import APIMetrics, MetricsMiddleware
 from dos_sentinel.config import Config, get_config
 from dos_sentinel.core.alerting import AlertManager, create_notifier
 from dos_sentinel.core.analyzer import DependencyGraphAnalyzer, ImpactAnalyzer, TemporalAnalyzer
+from dos_sentinel.core.training import FEATURES
 from dos_sentinel.ingestion.data_ingestor import DataIngestionManager
 
 # Load configuration
@@ -71,6 +79,17 @@ app = FastAPI(
     debug=config.app.debug,
 )
 
+# Prometheus metrics (GET /metrics) and per-request instrumentation
+api_metrics = APIMetrics(prefix=config.monitoring.metrics_prefix)
+if config.monitoring.prometheus.enabled:
+    app.add_middleware(MetricsMiddleware, metrics=api_metrics)
+
+    @app.get("/metrics", include_in_schema=False)
+    def prometheus_metrics():
+        """Prometheus scrape endpoint. Public by design (no API key), like most exporters."""
+        return api_metrics.render()
+
+
 # CORS: only the configured origins may call the API from a browser
 _cors_wildcard = "*" in config.app.cors_origins
 app.add_middleware(
@@ -116,6 +135,8 @@ def _load_analyzer() -> tuple:
             loaded, info = load_checkpoint(
                 model_path, auto_remediate=config.features.enable_auto_remediation
             )
+            if info["features"] != FEATURES:
+                raise ValueError(f"checkpoint features {info['features']} != {FEATURES}")
             logger.info(f"Loaded trained analyzer from {model_path} ({info['metrics']})")
             return loaded, True
         except Exception as e:  # a bad checkpoint should not stop the API
@@ -127,7 +148,7 @@ def _load_analyzer() -> tuple:
         )
     untrained = DependencyGraphAnalyzer(
         num_nodes=analyzer_config.num_nodes,
-        input_dim=analyzer_config.input_dim,
+        input_dim=len(FEATURES),  # must match the metrics POST /analyze accepts
         hidden_dim=analyzer_config.hidden_dim,
         window_size=analyzer_config.window_size,
         use_specialized_gat=analyzer_config.use_specialized_gat,
@@ -137,6 +158,56 @@ def _load_analyzer() -> tuple:
 
 
 analyzer, analyzer_trained = _load_analyzer()
+api_metrics.model_trained.set(1 if analyzer_trained else 0)
+
+
+class GraphAnalyzers:
+    """
+    One analyzer per distinct service graph, sharing the loaded weights.
+
+    The analyzer keeps a sliding window of past snapshots, so its state only makes sense
+    for one fixed set of services and dependencies. Each distinct graph sent to
+    ``POST /analyze`` gets its own copy; the least recently used is dropped beyond
+    ``max_graphs``. Access is serialized with a lock (inference is CPU-bound and the
+    analyzer is stateful).
+    """
+
+    def __init__(self, base: DependencyGraphAnalyzer, max_graphs: int, min_anomaly_score: float):
+        self.base = base
+        self.max_graphs = max_graphs
+        self.min_anomaly_score = min_anomaly_score
+        self.lock = threading.Lock()
+        self._graphs: "OrderedDict[tuple, DependencyGraphAnalyzer]" = OrderedDict()
+
+    def get(self, services: tuple, edges: tuple) -> DependencyGraphAnalyzer:
+        key = (services, edges)
+        if key in self._graphs:
+            self._graphs.move_to_end(key)
+            return self._graphs[key]
+        graph_analyzer = DependencyGraphAnalyzer(
+            num_nodes=len(services),
+            input_dim=self.base.input_dim,
+            hidden_dim=self.base.scorer.in_features,
+            window_size=self.base.window_size,
+            alpha=self.base.alpha,
+            use_specialized_gat=self.base.use_specialized_gat,
+            auto_remediate=self.base.auto_remediate,
+            remediation_actions=self.base.remediation_actions,
+            min_anomaly_score=self.min_anomaly_score,
+        )
+        graph_analyzer.load_state_dict(self.base.state_dict())
+        graph_analyzer.eval()
+        self._graphs[key] = graph_analyzer
+        if len(self._graphs) > self.max_graphs:
+            self._graphs.popitem(last=False)
+        return graph_analyzer
+
+
+graph_analyzers = GraphAnalyzers(
+    analyzer,
+    max_graphs=analyzer_config.max_tracked_graphs,
+    min_anomaly_score=analyzer_config.min_anomaly_score,
+)
 impact_analyzer = ImpactAnalyzer()
 
 # Note: DependencyGraphAnalyzer already contains a TemporalAnalyzer internally
@@ -159,6 +230,7 @@ ingestion_config = {
         "provider": config.cloud_metrics.provider,
         "regions": config.cloud_metrics.regions,
     },
+    "prometheus_source": config.prometheus_source.model_dump(),
 }
 
 data_manager = DataIngestionManager(ingestion_config)
@@ -202,16 +274,82 @@ class HealthCheckResponse(BaseModel):
     model_trained: bool
 
 
+# Service names end up in logs and alerts, so restrict them to a safe character set
+SERVICE_NAME = re.compile(r"[A-Za-z0-9._:/-]{1,128}")
+
+
+class ServiceMetrics(BaseModel):
+    """One service's current metrics. Units match the simulator used for training."""
+
+    rps: float = Field(..., ge=0, description="Requests per second")
+    error_rate: float = Field(..., ge=0, le=1, description="Fraction of failed requests (0-1)")
+    latency_ms: float = Field(..., ge=0, description="Latency in milliseconds")
+    cpu_usage: float = Field(..., ge=0, le=100, description="CPU usage in percent (0-100)")
+    memory_usage: float = Field(..., ge=0, le=100, description="Memory usage in percent (0-100)")
+
+
 class AnalysisRequest(BaseModel):
-    component_id: str
-    metrics: Dict[str, Any]
-    metadata: Optional[Dict[str, Any]] = None
+    """
+    A snapshot of the whole system. Send one per scrape interval; the analyzer builds up a
+    history window per graph (see ``warming_up`` in the response).
+    """
+
+    metrics: Dict[str, ServiceMetrics] = Field(
+        ..., min_length=1, description="Current metrics for every service, keyed by name"
+    )
+    edges: List[List[str]] = Field(
+        default_factory=list,
+        description='Dependencies as [caller, dependency] pairs, e.g. [["orders", "payments"]]',
+    )
+    timestamp: Optional[datetime] = None
+    metadata: Optional[Dict[str, Any]] = Field(
+        default=None, description='Context, e.g. {"is_deployment": true} right after a deploy'
+    )
+
+    model_config = {
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "metrics": {
+                        "api-gateway": {
+                            "rps": 950,
+                            "error_rate": 0.01,
+                            "latency_ms": 40,
+                            "cpu_usage": 35,
+                            "memory_usage": 40,
+                        },
+                        "orders": {
+                            "rps": 120,
+                            "error_rate": 0.18,
+                            "latency_ms": 900,
+                            "cpu_usage": 92,
+                            "memory_usage": 71,
+                        },
+                    },
+                    "edges": [["api-gateway", "orders"]],
+                }
+            ]
+        }
+    }
+
+
+class ServiceScore(BaseModel):
+    name: str
+    anomaly_score: float = Field(description="Probability (0-1) that the service is anomalous")
+    is_anomaly: bool
+
+
+class RootCause(BaseModel):
+    service: str
+    score: float = Field(description="Relative root-cause score; higher is more likely")
 
 
 class AnalysisResponse(BaseModel):
-    component_id: str
-    anomaly_score: float
-    root_cause_confidence: float
+    model_trained: bool = Field(description="False means scores come from untrained weights")
+    warming_up: bool = Field(description="True until enough history exists to flag anomalies")
+    threshold: Optional[float] = Field(description="Adaptive threshold used for this snapshot")
+    services: List[ServiceScore]
+    root_causes: List[RootCause]
     severity: str
     recommendations: List[str]
     timestamp: str
@@ -230,55 +368,124 @@ async def health_check():
 
 
 @app.post("/analyze", response_model=AnalysisResponse, dependencies=[Depends(require_api_key)])
-async def analyze_component(request: AnalysisRequest):
+def analyze_system(request: AnalysisRequest):
     """
-    Analyze a component's metrics and return anomaly detection results.
+    Score a snapshot of the whole service graph for anomalies and likely root causes.
+
+    Runs Algorithm 1 (temporal + graph scoring with an adaptive threshold) and, when
+    something is anomalous, root cause analysis. Call it once per scrape interval with
+    the same services and edges: each graph keeps its own history window, and
+    ``warming_up`` stays true until there is enough history to flag anything.
     """
-    try:
-        # In a real implementation, we would process the metrics with our models
-        # For now, we'll return mock responses
-
-        # Mock analysis (replace with actual model inference)
-        anomaly_score = 0.85  # Example score from 0-1
-        root_cause_confidence = 0.75  # Example confidence score
-
-        # Get impact analysis
-        impact = impact_analyzer.analyze_impact(
-            anomaly_scores=[anomaly_score],
-            root_cause_probs=[root_cause_confidence],
-            metadata=request.metadata or {},
+    services = list(request.metrics)
+    invalid = [name for name in services if not SERVICE_NAME.fullmatch(name)]
+    if invalid:
+        raise HTTPException(
+            status_code=422,
+            detail="service names may only contain letters, digits and . _ : / - "
+            "(max 128 characters)",
         )
+    known = set(services)
+    unknown = sorted({name for edge in request.edges for name in edge} - known)
+    if unknown:
+        raise HTTPException(
+            status_code=422, detail=f"edges reference services without metrics: {unknown}"
+        )
+    if any(len(edge) != 2 for edge in request.edges):
+        raise HTTPException(status_code=422, detail="each edge must be [caller, dependency]")
 
-        # Create alert if severity is high or critical
-        if impact["severity"] in ["high", "critical"] and config.alerting.enabled:
-            alert = alert_manager.add_alert(
-                name=f"Anomaly detected in {request.component_id}",
-                severity=impact["severity"],
-                message=f"Anomaly score: {anomaly_score:.2f}, Root cause confidence: {root_cause_confidence:.2f}",
-                metadata={
-                    "component_id": request.component_id,
-                    "anomaly_score": anomaly_score,
-                    "root_cause_confidence": root_cause_confidence,
-                    "recommendations": impact["recommendations"],
-                    **(request.metadata or {}),
-                },
-                dedupe_key=f"{request.component_id}-{impact['severity']}",
-            )
-            if alert:
-                logger.info(f"Alert created: {alert.id} for component {request.component_id}")
+    index = {name: i for i, name in enumerate(services)}
+    edges = sorted({(a, b) for a, b in request.edges})
+    edge_index = (
+        torch.tensor([[index[a], index[b]] for a, b in edges], dtype=torch.long).t().contiguous()
+        if edges
+        else torch.empty((2, 0), dtype=torch.long)
+    )
+    x = torch.tensor(
+        [[getattr(request.metrics[name], f) for f in FEATURES] for name in services],
+        dtype=torch.float32,
+    )
+    metadata = dict(request.metadata or {})
+    if request.timestamp:
+        metadata["timestamp"] = request.timestamp.replace(tzinfo=None)
 
-        return {
-            "component_id": request.component_id,
-            "anomaly_score": anomaly_score,
-            "root_cause_confidence": root_cause_confidence,
-            "severity": impact["severity"],
-            "recommendations": impact["recommendations"],
-            "timestamp": datetime.utcnow().isoformat(),
-        }
-
+    try:
+        with graph_analyzers.lock, torch.no_grad(), api_metrics.analyze_duration.time():
+            graph_analyzer = graph_analyzers.get(tuple(services), tuple(edges))
+            result = graph_analyzer(x, edge_index, metadata=metadata)
+            api_metrics.tracked_graphs.set(len(graph_analyzers._graphs))
     except Exception as e:
         logger.error(f"Error in analysis: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail="Analysis failed; see server logs")
+
+    scores = result["scores"].tolist()
+    flags = result["is_anomaly"].tolist()
+    api_metrics.analyze_runs.inc()
+    api_metrics.anomalies_detected.inc(sum(flags))
+    threshold = result["threshold"]
+    warming_up = not math.isfinite(threshold) or len(graph_analyzer.metrics_buffer) < 2
+    # Algorithm 2 ranks every service; report only services that are themselves flagged,
+    # so a healthy service is never named as the likely root cause
+    root_causes = [
+        {"service": services[int(node)], "score": float(score)}
+        for node, score in result["root_causes"]
+        if flags[int(node)]
+    ]
+    if any(flags) and not root_causes:
+        # Algorithm 2 only returns its top 5; fall back to the flagged services by score
+        root_causes = sorted(
+            (
+                {"service": name, "score": score}
+                for name, score, flag in zip(services, scores, flags)
+                if flag
+            ),
+            key=lambda rc: rc["score"],
+            reverse=True,
+        )
+
+    # Severity reflects the most anomalous flagged service; nothing flagged means "low"
+    flagged = [score for score, flag in zip(scores, flags) if flag]
+    top_cause = root_causes[0]["service"] if root_causes else None
+    impact = impact_analyzer.analyze_impact(
+        anomaly_scores=np.array(flagged or [0.0]),
+        root_cause_probs=np.array([scores[index[top_cause]]] if top_cause else [0.0]),
+        metadata={**metadata, **({"component": top_cause} if top_cause else {})},
+    )
+
+    if flagged and impact["severity"] in ("high", "critical") and config.alerting.enabled:
+        anomalous = [name for name, flag in zip(services, flags) if flag]
+        alert = alert_manager.add_alert(
+            name=f"Anomaly detected in {', '.join(anomalous)}",
+            severity=impact["severity"],
+            message=(
+                f"Max anomaly score {max(flagged):.2f}; "
+                f"likely root cause: {top_cause or 'unknown'}"
+            ),
+            metadata={
+                "services": anomalous,
+                "root_causes": root_causes,
+                "recommendations": impact["recommendations"],
+                "model_trained": analyzer_trained,
+            },
+            dedupe_key=f"{top_cause or anomalous[0]}-{impact['severity']}",
+        )
+        if alert:
+            api_metrics.alerts_created.labels(impact["severity"]).inc()
+            logger.info(f"Alert created: {alert.id} for {anomalous}")
+
+    return {
+        "model_trained": analyzer_trained,
+        "warming_up": warming_up,
+        "threshold": threshold if math.isfinite(threshold) else None,
+        "services": [
+            {"name": name, "anomaly_score": score, "is_anomaly": flag}
+            for name, score, flag in zip(services, scores, flags)
+        ],
+        "root_causes": root_causes,
+        "severity": impact["severity"],
+        "recommendations": impact["recommendations"],
+        "timestamp": (request.timestamp or datetime.utcnow()).isoformat(),
+    }
 
 
 @app.get("/collect-metrics", dependencies=[Depends(require_api_key)])
@@ -302,16 +509,20 @@ class ConnectionManager:
     async def connect(self, websocket: WebSocket):
         await websocket.accept()
         self.active_connections.append(websocket)
+        api_metrics.websocket_clients.set(len(self.active_connections))
 
     def disconnect(self, websocket: WebSocket):
-        self.active_connections.remove(websocket)
+        if websocket in self.active_connections:
+            self.active_connections.remove(websocket)
+        api_metrics.websocket_clients.set(len(self.active_connections))
 
     async def broadcast(self, message: dict):
-        for connection in self.active_connections:
+        for connection in list(self.active_connections):
             try:
                 await connection.send_json(message)
-            except:
-                pass
+            except Exception:
+                # The client went away without a clean close; stop sending to it
+                self.disconnect(connection)
 
 
 manager = ConnectionManager()

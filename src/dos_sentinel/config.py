@@ -89,6 +89,30 @@ class CloudMetricsConfig(BaseModel):
     scan_interval: int = Field(default=300, ge=1)
 
 
+class PrometheusSourceConfig(BaseModel):
+    """Read service metrics from Prometheus (see dos_sentinel.ingestion.prometheus)."""
+
+    enabled: bool = False
+    url: Optional[str] = None  # env: PROMETHEUS_URL
+    service_label: str = "service"
+    queries: Dict[str, str] = Field(
+        default_factory=dict, description="Per-feature PromQL overrides for the defaults"
+    )
+    fill: Dict[str, float] = Field(
+        default_factory=dict, description="Values to use when a feature has no series"
+    )
+    edges: List[List[str]] = Field(
+        default_factory=list, description="Static [caller, dependency] pairs"
+    )
+    edges_query: Optional[str] = None
+    edge_source_label: str = "source_workload"
+    edge_target_label: str = "destination_workload"
+    bearer_token: Optional[str] = None  # env: PROMETHEUS_TOKEN
+    timeout: float = Field(default=10.0, gt=0)
+    verify_tls: bool = True
+    scrape_interval: int = Field(default=15, ge=1, description="Seconds between snapshots")
+
+
 class AlertingConfig(BaseModel):
     """Alerting configuration."""
 
@@ -124,6 +148,19 @@ class MLModelsConfig(BaseModel):
         use_specialized_gat: bool = Field(
             default=False, description="Use specialized GAT with multi-type attention heads"
         )
+        min_anomaly_score: float = Field(
+            default=0.5,
+            ge=0.0,
+            le=1.0,
+            description="A service is only flagged when its anomaly probability is above both "
+            "the adaptive threshold and this floor",
+        )
+        max_tracked_graphs: int = Field(
+            default=8,
+            ge=1,
+            description="POST /analyze keeps one sliding window per distinct service graph; "
+            "the least recently used graph is dropped beyond this many",
+        )
 
     anomaly_detection: ModelConfig = ModelConfig(model_path="models/anomaly_detection.pt")
     root_cause_analysis: RCAModelConfig = RCAModelConfig(model_path="models/root_cause.pt")
@@ -150,8 +187,8 @@ class MonitoringConfig(BaseModel):
     """Monitoring configuration."""
 
     class PrometheusConfig(BaseModel):
-        enabled: bool = False
-        port: int = Field(default=9090, ge=1, le=65535)
+        # Serve Prometheus metrics at GET /metrics on the API port (no API key)
+        enabled: bool = True
 
     prometheus: PrometheusConfig = PrometheusConfig()
     health_check_interval: int = Field(default=30, ge=1)
@@ -191,6 +228,7 @@ class Config(BaseModel):
     database: DatabaseConfig = DatabaseConfig()
     kubernetes: KubernetesConfig = KubernetesConfig()
     cloud_metrics: CloudMetricsConfig = CloudMetricsConfig()
+    prometheus_source: PrometheusSourceConfig = PrometheusSourceConfig()
     alerting: AlertingConfig = AlertingConfig()
     ml_models: MLModelsConfig = MLModelsConfig()
     cache: CacheConfig = CacheConfig()
@@ -308,6 +346,16 @@ def _override_with_env_vars(config_dict: Dict[str, Any]) -> Dict[str, Any]:
         config_dict["auth"]["enabled"] = os.getenv("AUTH_ENABLED").lower() == "true"
     if os.getenv("AUTH_API_KEY"):
         config_dict["auth"]["api_key"] = os.getenv("AUTH_API_KEY")
+
+    # Prometheus metrics source
+    prometheus = config_dict.setdefault("prometheus_source", {}) or {}
+    config_dict["prometheus_source"] = prometheus
+    if os.getenv("PROMETHEUS_ENABLED"):
+        prometheus["enabled"] = os.getenv("PROMETHEUS_ENABLED").lower() == "true"
+    if os.getenv("PROMETHEUS_URL"):
+        prometheus["url"] = os.getenv("PROMETHEUS_URL")
+    if os.getenv("PROMETHEUS_TOKEN"):
+        prometheus["bearer_token"] = os.getenv("PROMETHEUS_TOKEN")
 
     # Database settings
     if "database" not in config_dict:
