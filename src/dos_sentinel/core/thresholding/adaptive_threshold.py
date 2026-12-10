@@ -73,7 +73,8 @@ class AdaptiveThreshold:
                 1.0, 1.5 * (self.deployment_decay**hours_since_deployment)
             )
 
-        self.custom_factors = custom_factors or {}
+        if custom_factors is not None:
+            self.custom_factors = dict(custom_factors)
 
     def get_context_factor(self) -> float:
         """Calculate the combined context factor f(contextt)"""
@@ -84,8 +85,8 @@ class AdaptiveThreshold:
         context_factor = time_factor * self.deployment_multiplier
 
         if self.custom_factors:
-            for factor, weight in self.custom_factors.items():
-                context_factor *= 1 + weight * self.custom_factors[factor]
+            for weight in self.custom_factors.values():
+                context_factor *= 1 + weight
 
         return float(max(0.5, min(2.0, context_factor)))
 
@@ -160,8 +161,8 @@ class AdaptiveThreshold:
             stats["threshold"] = stats["median"] + self.lambda_val * stats["mad"] * context_factor
             stats["context_factor"] = context_factor
         else:
-            stats["threshold"] = 0.85  # Default threshold
-            stats["context_factor"] = 1.0
+            stats["threshold"] = None  # Default threshold
+            stats["context_factor"] = None
         stats["history_size"] = len(self.values)
         return stats
 
