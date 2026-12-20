@@ -292,6 +292,9 @@ graph TD
 - **Version Management**: Service version tracking and compatibility checking
 
 #### 4. Running the Simulation
+
+These scripts are illustrative: they do not run the DOS model (see the notes at the top of
+each file).
 ```bash
 # Basic simulation (5 minutes)
 python simulations/demo_simulation.py
@@ -846,6 +849,10 @@ See the [Docker Deployment Guide](DOCKER_DEPLOYMENT_GUIDE.md) for details. For K
 
 ## 📊 Results / Benchmarks
 
+> **Illustrative only.** The numbers in this section are not measured by the code in this
+> repository; they match the values written into `scripts/generate_visualizations.py`.
+> Do not cite them as DOS results. For output from the DOS model, train it with `scripts/train_analyzer.py` and send snapshots to `POST /analyze`, as `python -m dos_sentinel.demo` does.
+
 ### Performance Comparison
 
 ```mermaid
@@ -944,6 +951,10 @@ graph TD
 ## 🏭 E-commerce Case Study
 
 We've included a realistic case study based on an e-commerce platform's microservices architecture to demonstrate DOS in action.
+
+> **Illustrative only.** `simulations/ecommerce_case_study.py` generates the metrics,
+> deployments and outages below with `random`, and nothing in the case study runs the DOS
+> model. The findings and insights describe that generated data, not detections by DOS.
 
 ### Dataset Overview
 - **Duration**: 7 days of production data

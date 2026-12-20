@@ -2,6 +2,12 @@
 Hello World example for Dependency Ops Sentinel (DOS)
 
 This minimal example shows how to set up basic monitoring and alerting with DOS.
+
+ILLUSTRATIVE ONLY: this file does not import `dos_sentinel`. Its metrics come from
+`random` and its alerts from fixed thresholds in `config.yaml`, so it shows the shape of
+the loop rather than what DOS detects.
+For output from the DOS model, train it with `scripts/train_analyzer.py` and send
+snapshots to `POST /analyze`, as `python -m dos_sentinel.demo` does.
 """
 
 import random
@@ -26,6 +32,7 @@ class DOSHelloWorld:
         }
 
         print("🚀 DOS Hello World initialized!")
+        print("Illustrative only: random metrics and fixed thresholds, not the DOS model.")
         print(f"Monitoring service: {list(self.config['services'].keys())[0]}")
 
     def generate_metrics(self):

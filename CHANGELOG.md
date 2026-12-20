@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Training for `DependencyGraphAnalyzer`: `scripts/train_analyzer.py` and `dos_sentinel.core.training` generate labelled data from the simulator, train with class-weighted BCE, evaluate on an unseen simulated system (precision, recall, F1, AUROC) and save a checkpoint. The API loads it from `ml_models.anomaly_detection.model_path`, and `/health` reports `model_trained` (#16).
 
 ### Changed
+- `simulations/demo_simulation.py`, `simulations/ecommerce_case_study.py`, `scripts/generate_visualizations.py` and `examples/hello_world/hello_dos.py` now say at the top and when run that their output is random or rule-based, not DOS model output; the docs that show their numbers say the same (#47).
 - The Dockerfile has `demo` and `app` stages; `app` (no model weights) is still the default target. `models/` is excluded from the build context.
 - Removed the obsolete `version` key from `docker-compose.yml`.
 - The Docker image runs as an unprivileged user (UID 10001) instead of root.
