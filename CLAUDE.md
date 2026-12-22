@@ -38,8 +38,11 @@ mypy src          # not enforced yet
 # Benchmarks are skipped by default (--benchmark-skip in addopts)
 pytest tests/benchmark --benchmark-only
 
-# Docker stack (app + redis + prometheus + grafana)
-docker-compose up
+# One-command demo: break payments, check DOS names it (builds a demo image with a trained model)
+docker compose up demo                    # or: python -m dos_sentinel.demo against a running API
+
+# Docker stack (app + prometheus + grafana)
+docker compose up
 ```
 
 `scripts/run_dashboard.py` and `scripts/start_dashboard.sh` launch the API server **and** `simulations/web_simulation.py` together — note these use the richer `web_simulation.py`, not the lighter standalone `simulations/monitor_simulation.py`.
@@ -58,7 +61,7 @@ The core engine lives in a single module, [src/dos_sentinel/core/analyzer.py](sr
 
 - **`DependencyGraphAnalyzer`** (Algorithm 1) — the orchestrator, an `nn.Module`. Maintains a sliding `metrics_buffer`, computes a temporal score and a graph score, and blends them as `alpha * temporal + (1 - alpha) * graph` (default `alpha=0.7`). Uses either standard `GATv2Conv` or `SpecializedGATv2` depending on `use_specialized_gat`.
 - **`TemporalAnalyzer`** — bidirectional LSTM + multi-head self-attention producing the temporal score.
-- **`PCAlgorithm`** (Algorithm 2 support) — causal discovery via conditional-independence tests, constrained by the known dependency adjacency matrix, used in root cause scoring.
+- **`PCAlgorithm`** (Algorithm 2 support) — lives in `core/causal/pc_algorithm.py` (re-exported from `analyzer.py`; one implementation). PC-stable skeleton with Fisher-z tests and stored `sepsets`, v-structures, Meek R1–R3; returns a CPDAG as a `DiGraph` (undirected edges appear in both directions). Depth capped by `max_cond_size`. `_build_causal_graph` then removes edges contradicting the known dependencies; root cause ranking (`_identify_root_causes(..., candidates=is_anomaly)`) only ranks anomalous services.
 - **`RemediationManager`** (Algorithm 3) — guarded remediation with precondition checks, verify-with-timeout, and rollback/snapshot restore.
 
 `SpecializedGATv2` ([src/dos_sentinel/core/graph_models.py](src/dos_sentinel/core/graph_models.py)) uses four parallel attention heads specialized for performance / error-propagation / resource-contention / traffic dependency types. `ImpactAnalyzer` (also in `analyzer.py`) maps anomaly scores to severity tiers and generates remediation recommendations.
@@ -66,7 +69,7 @@ The core engine lives in a single module, [src/dos_sentinel/core/analyzer.py](sr
 **Training:** `scripts/train_analyzer.py` / `dos_sentinel.core.training` train `DependencyGraphAnalyzer` on `MicroserviceSimulator` incidents and write `models/anomaly_detection.pt` (gitignored; no weights ship). The app loads it at startup if present (`_load_analyzer`, `/health` → `model_trained`); otherwise it runs untrained and logs a warning. `score_windows()` is the batched scoring path shared by `forward()` and training; inputs are normalized with `feature_mean`/`feature_std` buffers saved in the checkpoint. Metrics are on simulated data only. `POST /analyze` takes a whole-system snapshot (`metrics` keyed by service with the `FEATURES` fields, plus `edges`) and runs `forward()`. `GraphAnalyzers` in `app.py` keeps one stateful analyzer per distinct (services, edges) graph (LRU, `max_tracked_graphs`), copied from the loaded weights, behind a lock; the endpoint is a sync `def` so FastAPI runs it in a threadpool.
 
 ### Supporting subsystems
-- **Config** ([src/dos_sentinel/config.py](src/dos_sentinel/config.py)) — Pydantic models loaded from `config.yaml` then **overridden by environment variables** (env always wins; see `_override_with_env_vars`, e.g. `APP_PORT`, `K8S_ENABLED`, `CLOUD_PROVIDER`). Access via the cached `get_config()` singleton; `reload_config()` rebuilds it. The analyzer's shape (`num_nodes`, `input_dim`, `hidden_dim`, `window_size`) comes from `config.ml_models.analyzer`.
+- **Config** ([src/dos_sentinel/config.py](src/dos_sentinel/config.py)) — Pydantic models loaded from `config.yaml` then **overridden by environment variables** (env always wins; see `_override_with_env_vars`, e.g. `APP_PORT`, `K8S_ENABLED`, `CLOUD_PROVIDER`). Access via the cached `get_config()` singleton; `reload_config()` rebuilds it. The analyzer's shape (`num_nodes`, `hidden_dim`, `window_size`) comes from `config.ml_models.analyzer`; `input_dim` is always `len(FEATURES)`.
 - **Ingestion** ([src/dos_sentinel/ingestion/](src/dos_sentinel/ingestion/)) — `DataIngestor` ABC coordinated by `DataIngestionManager`. `PrometheusIngestor` (`ingestion/prometheus.py`) is real: one instant PromQL query per model feature grouped by `service_label`, `fetch_snapshot()` returns the `/analyze` request format; configured via `prometheus_source` (off by default) and driven by `scripts/watch_prometheus.py`. Its `FEATURES` list duplicates `core.training.FEATURES` to avoid importing torch (a test keeps them equal). `KubernetesIngestor` / cloud-metrics still return **mock data**.
 - **Alerting** ([src/dos_sentinel/core/alerting/](src/dos_sentinel/core/alerting/)) — `AlertManager` with fingerprint-based dedup and time-window suppression, plus `EmailNotifier`/`SlackNotifier`/`PagerDutyNotifier` (only email is fully implemented). Notifiers are registered in `app.py` from `SMTP_*` env vars at startup.
 - **Modeling** ([src/dos_sentinel/modeling/](src/dos_sentinel/modeling/)) — a **separate, experimental** training stack (LSTM autoencoder, TCN, transformer) with its own `ModelTrainer` (TensorBoard logging, Adam/MSE), distributed DDP support, and dataset utilities. Independent of the live `core/analyzer.py` inference path. See `examples/modeling/train_example.py`.
@@ -88,6 +91,8 @@ The core engine lives in a single module, [src/dos_sentinel/core/analyzer.py](sr
 - Mock/stub seams are deliberate (ingestion fetchers, `RemediationManager._save_state`); when extending, replace the stub rather than wrapping it.
 
 ## Repository layout
+
+- `deploy/helm/dependency-ops-sentinel/` — Helm chart; `.github/workflows/helm.yml` lints it, validates with kubeconform and installs it in kind (built image, `helm test`, auth check). Its templates are excluded from pre-commit's `check-yaml`.
 
 - `src/dos_sentinel/web/` — dashboard HTML served by the API (shipped as package data)
 - `scripts/` — launchers (`run_dashboard.py`, `start_dashboard.sh`) and `generate_visualizations.py` (writes to `docs/images/`)

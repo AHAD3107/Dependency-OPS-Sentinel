@@ -2,6 +2,10 @@
 
 This minimal example demonstrates the core functionality of Dependency Ops Sentinel (DOS) with synthetic data.
 
+> **Illustrative only.** `hello_dos.py` does not import the `dos_sentinel` package: its
+> metrics come from `random` and its alerts from the fixed thresholds in `config.yaml`.
+> For output from the DOS model, train it with `scripts/train_analyzer.py` and send snapshots to `POST /analyze`, as `python -m dos_sentinel.demo` does.
+
 ## Features
 
 - ✅ Basic service monitoring

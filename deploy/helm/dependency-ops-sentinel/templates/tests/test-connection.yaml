@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "{{ include "dos.fullname" . }}-test-connection"
+  labels:
+    {{- include "dos.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    # Kept after success so `helm test --logs` can read it; replaced on the next run
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: health
+      image: curlimages/curl:8.11.1
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      args: ["-fsS", "http://{{ include "dos.fullname" . }}:{{ .Values.service.port }}/health"]

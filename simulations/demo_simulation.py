@@ -3,6 +3,14 @@ Dependency Ops Sentinel - Simulation Demo
 
 This script simulates a microservices environment and demonstrates how DOS would detect
 and respond to various types of incidents.
+
+ILLUSTRATIVE ONLY: this script does not use the DOS model in `dos_sentinel.core`.
+`DOSGNN` below is the script's own copy of the GNN and is never trained on labelled
+incidents (each training step pushes every score towards 0). The incidents and alerts it
+reports come from fixed rules: CPU over 2x, memory over 1.5x or error rate over 3x the
+service's baseline. Treat its numbers as a walkthrough, not as measurements of DOS.
+For output from the DOS model, train it with `scripts/train_analyzer.py` and send
+snapshots to `POST /analyze`, as `python -m dos_sentinel.demo` does.
 """
 
 import argparse
@@ -1659,6 +1667,7 @@ class DOSSimulation:
         # Print initial banner
         print("\n" + "=" * 100)
         print("🚀 DEPENDENCY OPS SENTINEL (DOS) - SIMULATION MODE")
+        print("Illustrative only: detection uses fixed rules, not the trained DOS model.")
         print("=" * 100)
         print(f"Duration: {duration_minutes} minutes")
         print(f"Services: {len(self.services)}")

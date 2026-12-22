@@ -7,12 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- One-command demo: `docker compose up demo` builds a demo image with a model trained on simulated incidents, runs a six-service shop where failures spread to callers, breaks `payments` and reports whether DOS names it as the root cause, in the terminal and on the dashboard. Without Docker: `python -m dos_sentinel.demo`. CI runs the command and fails if the root cause is wrong.
+- README: new top section with a demo GIF and the one-command quick start.
+- Helm chart (`deploy/helm/dependency-ops-sentinel`): API keys generated into a Secret and kept on upgrade, `APP_ENV=production`, non-root read-only pod, probes, Prometheus annotations or ServiceMonitor, optional Ingress and model volume. CI lints it, validates it with kubeconform and installs it in kind (#20).
 - Prometheus metrics at `GET /metrics` (on by default, `monitoring.prometheus.enabled`): HTTP requests and latency by route template, analyzer runs, duration and anomalies, alerts by severity, model-loaded and tracked-graph gauges, WebSocket clients (#19).
 - Prometheus ingestion: `PrometheusIngestor` reads per-service metrics (configurable PromQL, service label, static or service-mesh edges, bearer token) into the `/analyze` snapshot format, and `scripts/watch_prometheus.py` streams them to the API. Configure it in the new `prometheus_source` section or with `PROMETHEUS_URL`/`PROMETHEUS_TOKEN` (#18).
 - `POST /analyze` now runs the analyzer on a snapshot of the whole service graph (`metrics` per service plus `edges`) and returns per-service anomaly probabilities, root causes by service name, severity and recommendations. Each distinct graph keeps its own history window (#17).
 - Training for `DependencyGraphAnalyzer`: `scripts/train_analyzer.py` and `dos_sentinel.core.training` generate labelled data from the simulator, train with class-weighted BCE, evaluate on an unseen simulated system (precision, recall, F1, AUROC) and save a checkpoint. The API loads it from `ml_models.anomaly_detection.model_path`, and `/health` reports `model_trained` (#16).
 
 ### Changed
+- **Breaking:** removed config settings nothing read: `database`, `cache`, `rate_limiting`, `auth.secret_key`/`algorithm`/`access_token_expire_minutes`, three unused feature flags, `alerting.default_notification_channels`, `ml_models.anomaly_detection.threshold`/`retrain_interval`, `ml_models.root_cause_analysis`, the `metrics`/`scan_interval` keys of `kubernetes` and `cloud_metrics`, `monitoring.health_check_interval`, `openapi.version` and `ml_models.analyzer.input_dim` (the API always uses `len(FEATURES)`). Old config files still load; the removed keys are ignored. Production startup no longer requires `AUTH_SECRET_KEY`, the Helm chart no longer generates a `secret-key` (chart 0.2.0), and the unused Redis service is gone from `docker-compose.yml`. `.env.example` and `config.example.yaml` list only what is read. Also removed the unused `core/anomaly_detector.py` and a standalone `TemporalAnalyzer` in `api/app.py` (#45).
+- `simulations/demo_simulation.py`, `simulations/ecommerce_case_study.py`, `scripts/generate_visualizations.py` and `examples/hello_world/hello_dos.py` now say at the top and when run that their output is random or rule-based, not DOS model output; the docs that show their numbers say the same (#47).
+- The Dockerfile has `demo` and `app` stages; `app` (no model weights) is still the default target. `models/` is excluded from the build context.
+- Removed the obsolete `version` key from `docker-compose.yml`.
+- The Docker image runs as an unprivileged user (UID 10001) instead of root.
 - `monitoring.prometheus.port` was removed (it was never used); metrics are served on the API port.
 - **Breaking:** `POST /analyze` takes a system snapshot instead of `{component_id, metrics}`, and its response format changed accordingly (#17).
 - The adaptive threshold now tracks the distribution of all services' scores instead of the per-step maximum, which drove it to ~1 whenever any service had an incident. Services are flagged above both the adaptive threshold and `min_anomaly_score` (default 0.5 in the API).
@@ -21,6 +29,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The temporal model now scores each service's history window instead of only the latest snapshot, and the analyzer normalizes inputs with statistics stored in its checkpoint. Combined scores are probabilities in [0, 1].
 
 ### Fixed
+- Pin `torch<2.16`: PyTorch 2.16 removed `torch.jit.script`, which `torch-geometric` 2.8.1 calls at import, so installs picked up 2.16 and DOS failed to start.
+- PC causal discovery (#21): `core.causal.PCAlgorithm.fit()` called methods that didn't exist, so it always raised (breaking `analyze_root_causes()` and advanced RCA's `estimate_dag()`). The analyzer's own copy never actually oriented an edge, so its causal graph was fully bidirected. There is now one PC-stable implementation with separating sets, v-structure orientation and Meek rules R1–R3, used by both. Root cause ranking in `DependencyGraphAnalyzer` now only ranks anomalous services, as Algorithm 2 specifies.
 - WebSocket clients that disconnected without a clean close were never removed, so every broadcast kept trying to send to them.
 - The docker-compose Prometheus config scraped an Alertmanager, Redis exporter and node exporter that aren't part of the stack, and a missing rules file.
 - `DependencyGraphAnalyzer.forward()` crashed from its second call onward: the adaptive threshold was called with an unsupported argument and its result dict was compared to a tensor, root cause scoring called `.numpy()` on a tensor that required grad, and the PC algorithm treated time samples as variables (producing root causes for services that don't exist). Tests now run the full pipeline without mocks.

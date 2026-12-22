@@ -310,7 +310,8 @@ python simulations/monitor_simulation.py --duration 5
 
 To use **real data** instead of simulated:
 
-1. **Kubernetes**: Use `simulations/demo_simulation.py` which can connect to real K8s clusters
+1. **Kubernetes**: `simulations/demo_simulation.py` can point its chaos experiments at a real
+   cluster, but its metrics and detection stay simulated (fixed rules, not the DOS model)
 2. **Prometheus**: Modify `src/dos_sentinel/ingestion/data_ingestor.py` to query Prometheus
 3. **Custom Sources**: Add your own data source in `src/dos_sentinel/ingestion/sources/`
 

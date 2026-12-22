@@ -7,6 +7,13 @@ This script creates various graphs and charts to visualize:
 - Incident timeline
 - Alert statistics
 - Service health dashboard
+
+ILLUSTRATIVE ONLY: none of these charts come from the DOS model. The time series and
+incidents are drawn with `numpy.random`, and the comparison numbers (MTTD, MTTR, alert
+reduction, false positives, before/after alert counts) are values written into this
+script, not measurements.
+For output from the DOS model, train it with `scripts/train_analyzer.py` and send
+snapshots to `POST /analyze`, as `python -m dos_sentinel.demo` does.
 """
 
 import json
@@ -670,6 +677,7 @@ def main():
     """Main function to generate all visualizations"""
     print("\n" + "=" * 60)
     print("  DEPENDENCY OPS SENTINEL - VISUALIZATION GENERATOR")
+    print("  Illustrative only: random and hard-coded data, not DOS model output.")
     print("=" * 60 + "\n")
 
     try:

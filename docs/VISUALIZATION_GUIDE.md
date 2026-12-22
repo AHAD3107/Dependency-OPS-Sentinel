@@ -2,6 +2,11 @@
 
 This document provides an overview of all generated visualizations and how to interpret them.
 
+> **Illustrative only.** `scripts/generate_visualizations.py` draws these charts from random
+> data (`numpy.random`) and from numbers written into the script (MTTD, MTTR, alert reduction,
+> false positives, before/after alert counts). None of them is output of the DOS model or a
+> measurement. For output from the DOS model, train it with `scripts/train_analyzer.py` and send snapshots to `POST /analyze`, as `python -m dos_sentinel.demo` does.
+
 ---
 
 ## 📊 Generated Visualizations
