@@ -47,7 +47,7 @@ python -m dos_sentinel.demo                          # break payments; try --ser
 
 - **Live dashboard with random incidents:** `python scripts/run_dashboard.py 10` (11 simulated services for 10 minutes; this path doesn't use the model).
 - **Your own metrics:** send snapshots to `POST /analyze` ([example](docs/MODEL_TRAINING_GUIDE.md#analyze-a-snapshot-through-the-api)), or stream them from Prometheus ([guide](docs/PROMETHEUS.md)).
-- **Full stack** (API, Redis, Prometheus, Grafana): `docker compose up` ([Docker guide](docs/DOCKER_DEPLOYMENT_GUIDE.md)).
+- **Full stack** (API, Prometheus, Grafana): `docker compose up` ([Docker guide](docs/DOCKER_DEPLOYMENT_GUIDE.md)).
 - **Kubernetes:** the [Helm chart](docs/KUBERNETES.md).
 - **From PyPI:** `pip install dependency-ops-sentinel`.
 </details>
@@ -132,7 +132,7 @@ The defaults are meant for running locally:
   export AUTH_API_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
   ```
   Clients send it as an `X-API-Key` header; the bundled simulations pick up `AUTH_API_KEY` automatically.
-- With `APP_ENV=production` the server **refuses to start** unless auth is enabled with a key, `AUTH_SECRET_KEY` is changed, debug is off and CORS is not `*`.
+- With `APP_ENV=production` the server **refuses to start** unless auth is enabled with a key, debug is off and CORS is not `*`.
 - **Automated remediation is off.** No remediation actions are registered by default. If you register your own and set `FEATURE_AUTO_REMEDIATION=true`, they will run automatically on detected anomalies, so review them carefully first.
 
 Found a vulnerability? Please report it privately; see [SECURITY.md](SECURITY.md).
@@ -147,7 +147,7 @@ Found a vulnerability? Please report it privately; see [SECURITY.md](SECURITY.md
 | [Quick Start Guide](docs/QUICKSTART_GUIDE.md) | End-to-end walkthrough with mock data and the e-commerce case study |
 | [System Overview](docs/SYSTEM_OVERVIEW.md) | Architecture, simulation environment, ML techniques |
 | [Model Training](docs/MODEL_TRAINING_GUIDE.md) | Training and running the ML models |
-| [Docker Deployment](docs/DOCKER_DEPLOYMENT_GUIDE.md) | Full stack with Redis, Prometheus and Grafana |
+| [Docker Deployment](docs/DOCKER_DEPLOYMENT_GUIDE.md) | Full stack with Prometheus and Grafana |
 | [All docs →](docs/README.md) | Documentation index |
 
 ---

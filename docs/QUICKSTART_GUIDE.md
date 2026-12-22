@@ -27,7 +27,6 @@
 ### Optional (for full features)
 - Docker & Docker Compose
 - Kubernetes cluster (minikube for local testing)
-- Redis (for caching)
 
 ---
 
@@ -102,7 +101,6 @@ app:
 ml_models:
   analyzer:
     num_nodes: 10          # Number of services to monitor
-    input_dim: 10          # Feature dimensions
     hidden_dim: 128        # Neural network hidden size
     window_size: 60        # Time window (seconds)
     use_specialized_gat: false  # Use advanced graph models

@@ -7,7 +7,7 @@ import torch
 from fastapi.testclient import TestClient
 
 import dos_sentinel.api.app as app_module
-from dos_sentinel.config import DEFAULT_SECRET_KEY, Config
+from dos_sentinel.config import Config
 from dos_sentinel.core.analyzer import DependencyGraphAnalyzer
 
 client = TestClient(app_module.app)
@@ -69,16 +69,14 @@ def test_cors_allows_only_configured_origins():
 def test_default_config_is_not_production_safe():
     problems = Config().security_problems()
     assert any("auth.enabled" in p for p in problems)
-    assert any("secret_key" in p for p in problems)
 
 
 def test_hardened_config_passes_production_checks():
     config = Config(
         app={"environment": "production", "debug": False},
-        auth={"enabled": True, "api_key": "k", "secret_key": "not-the-default"},
+        auth={"enabled": True, "api_key": "k"},
     )
     assert config.security_problems() == []
-    assert config.auth.secret_key != DEFAULT_SECRET_KEY
 
 
 def test_wildcard_cors_flagged_for_production():

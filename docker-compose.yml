@@ -16,21 +16,10 @@ services:
       - CLOUD_PROVIDER=aws
       - CLOUD_REGIONS=us-east-1,us-west-2
     depends_on:
-      - redis
       - prometheus
     restart: unless-stopped
     networks:
       - dos-network
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "127.0.0.1:6379:6379"
-    volumes:
-      - redis_data:/data
-    networks:
-      - dos-network
-    restart: unless-stopped
 
   prometheus:
     image: prom/prometheus:latest
@@ -66,7 +55,7 @@ services:
 
   # One-command demo: `docker compose up demo`, then open http://localhost:8000
   # A bad deploy hits one service and DOS names it as the root cause. Not part of the
-  # default stack (`docker compose up`), and it doesn't need Redis, Prometheus or Grafana.
+  # default stack (`docker compose up`), and it doesn't need Prometheus or Grafana.
   demo-api:
     build:
       context: .
@@ -111,6 +100,5 @@ networks:
     driver: bridge
 
 volumes:
-  redis_data:
   prometheus_data:
   grafana_data:

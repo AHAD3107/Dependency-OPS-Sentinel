@@ -17,11 +17,11 @@ The image is `ghcr.io/learningdebunked/dependency-ops-sentinel`, tagged with the
 
 ## What you get by default
 
-- **API keys on.** The chart generates an API key and a secret key into a Secret, and keeps them on upgrade. Read the key with:
+- **API keys on.** The chart generates an API key into a Secret and keeps it on upgrade. Read the key with:
   ```bash
   kubectl -n dos get secret dos-dependency-ops-sentinel-auth -o jsonpath='{.data.api-key}' | base64 -d
   ```
-  Bring your own with `auth.existingSecret` (keys `api-key` and `secret-key`), or set `auth.apiKey`.
+  Bring your own with `auth.existingSecret` (key `api-key`), or set `auth.apiKey`.
 - **`APP_ENV=production`.** The API refuses to start with unsafe settings. If you turn `auth.enabled` off, also set `environment: development`.
 - **Hardened pod.** Non-root (UID 10001), read-only root filesystem, all capabilities dropped, `RuntimeDefault` seccomp, no service-account token.
 - **Probes and metrics.** Startup, liveness and readiness probes on `/health`. Prometheus annotations for `/metrics`; set `metrics.serviceMonitor.enabled=true` if you use the Prometheus Operator.

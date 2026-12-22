@@ -15,7 +15,6 @@ All containers are now running:
 | **DOS API** | ✅ Running | 8000 | http://localhost:8000 |
 | **Grafana** | ✅ Running | 3000 | http://localhost:3000 |
 | **Prometheus** | 🔄 Configured | 9090 | http://localhost:9090 |
-| **Redis** | ✅ Running | 6379 | redis://localhost:6379 |
 
 ---
 
@@ -40,7 +39,6 @@ docker-compose logs -f
 docker-compose logs -f app
 docker-compose logs -f grafana
 docker-compose logs -f prometheus
-docker-compose logs -f redis
 ```
 
 ### Restart Services
@@ -102,14 +100,6 @@ curl -X POST http://localhost:8000/analyze \
 - Alert rule configuration
 - Target monitoring
 
-### 4. Redis Cache
-**URL:** redis://localhost:6379
-
-**Access via CLI:**
-```bash
-docker-compose exec redis redis-cli
-```
-
 ---
 
 ## 🏗️ Architecture
@@ -123,12 +113,7 @@ docker-compose exec redis redis-cli
 │  │   DOS API    │  │  Prometheus  │  │   Grafana    │  │
 │  │  (Python)    │  │  (Metrics)   │  │ (Dashboard)  │  │
 │  │  Port: 8000  │  │  Port: 9090  │  │  Port: 3000  │  │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘  │
-│         │                 │                 │           │
-│         │                 │                 │           │
-│  ┌──────▼─────────────────▼─────────────────▼───────┐  │
-│  │              Redis Cache (Port: 6379)            │  │
-│  └──────────────────────────────────────────────────┘  │
+│  └──────────────┘  └──────────────┘  └──────────────┘  │
 │                                                          │
 └─────────────────────────────────────────────────────────┘
 
@@ -136,7 +121,6 @@ External Access:
 - localhost:8000 → DOS API
 - localhost:3000 → Grafana
 - localhost:9090 → Prometheus
-- localhost:6379 → Redis
 ```
 
 ---
@@ -159,12 +143,10 @@ Located at: `docker-compose.yml`
 
 **Services Defined:**
 1. **app** - Main DOS application
-2. **redis** - Caching layer
-3. **prometheus** - Metrics collection
-4. **grafana** - Visualization
+2. **prometheus** - Metrics collection
+3. **grafana** - Visualization
 
 **Volumes:**
-- `redis_data` - Persistent Redis data
 - `prometheus_data` - Persistent metrics
 - `grafana_data` - Persistent dashboards and config
 
@@ -196,9 +178,6 @@ docker-compose ps
 ```bash
 # Access DOS app shell
 docker-compose exec app bash
-
-# Access Redis CLI
-docker-compose exec redis redis-cli
 
 # Run Python command
 docker-compose exec app python -c "import dos; print(dos_sentinel.__version__)"
@@ -261,14 +240,6 @@ docker-compose logs prometheus
 docker-compose exec grafana grafana-cli admin reset-admin-password admin
 ```
 
-### Redis Connection Issues
-
-**Test connection:**
-```bash
-docker-compose exec redis redis-cli ping
-# Should return: PONG
-```
-
 ---
 
 ## ⚙️ Environment Variables
@@ -310,9 +281,8 @@ By default every port in `docker-compose.yml` is published on `127.0.0.1` only, 
    ```bash
    export APP_ENV=production AUTH_ENABLED=true
    export AUTH_API_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
-   export AUTH_SECRET_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
    ```
-   With `APP_ENV=production` the API will not start unless auth is on with a key, the secret key is changed, debug is off and CORS is not `*`.
+   With `APP_ENV=production` the API will not start unless auth is on with a key, debug is off and CORS is not `*`.
 
 3. **Use HTTPS:**
    - Add reverse proxy (nginx/traefik)
@@ -422,12 +392,6 @@ app:
         memory: 2G
 ```
 
-### Enable Redis Persistence
-```yaml
-redis:
-  command: redis-server --appendonly yes
-```
-
 ---
 
 ## 📝 Additional Commands
@@ -496,7 +460,6 @@ docker volume ls | grep dependency-ops-sentinel
 - [x] Health check returns "healthy" status
 - [x] API documentation accessible
 - [x] Grafana accessible at http://localhost:3000
-- [x] Redis responding to ping
 - [ ] Prometheus configured and scraping metrics
 - [ ] Custom dashboards created in Grafana
 - [ ] Alerts configured and tested

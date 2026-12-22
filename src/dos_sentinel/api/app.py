@@ -18,7 +18,6 @@ from fastapi import Depends, FastAPI, HTTPException, Security, WebSocket, WebSoc
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.security import APIKeyHeader
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 # Dashboard pages ship inside the package so they work from any install
@@ -28,7 +27,7 @@ from dos_sentinel import __version__
 from dos_sentinel.api.metrics import APIMetrics, MetricsMiddleware
 from dos_sentinel.config import Config, get_config
 from dos_sentinel.core.alerting import AlertManager, create_notifier
-from dos_sentinel.core.analyzer import DependencyGraphAnalyzer, ImpactAnalyzer, TemporalAnalyzer
+from dos_sentinel.core.analyzer import DependencyGraphAnalyzer, ImpactAnalyzer
 from dos_sentinel.core.training import FEATURES
 from dos_sentinel.ingestion.data_ingestor import DataIngestionManager
 
@@ -117,7 +116,8 @@ async def require_api_key(api_key: Optional[str] = Security(_api_key_header)) ->
 analyzer_config = config.ml_models.analyzer
 
 logger.info(
-    f"Initializing analyzers with num_nodes={analyzer_config.num_nodes}, input_dim={analyzer_config.input_dim}"
+    f"Initializing analyzers with num_nodes={analyzer_config.num_nodes}, "
+    f"input_dim={len(FEATURES)}"
 )
 
 
@@ -209,13 +209,6 @@ graph_analyzers = GraphAnalyzers(
     min_anomaly_score=analyzer_config.min_anomaly_score,
 )
 impact_analyzer = ImpactAnalyzer()
-
-# Note: DependencyGraphAnalyzer already contains a TemporalAnalyzer internally
-# This standalone instance is for direct temporal analysis if needed
-temporal_analyzer = TemporalAnalyzer(
-    input_dim=analyzer_config.input_dim,
-    hidden_dim=analyzer_config.hidden_dim // 2,  # Use half the hidden dim for standalone analyzer
-)
 
 # Initialize data ingestion manager
 ingestion_config = {

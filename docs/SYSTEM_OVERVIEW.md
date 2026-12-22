@@ -839,7 +839,7 @@ pytest --cov=src tests/
 
 ## 🚀 Deployment
 
-Run the full stack (API, Redis, Prometheus, Grafana) with Docker Compose:
+Run the full stack (API, Prometheus, Grafana) with Docker Compose:
 
 ```bash
 docker-compose up
