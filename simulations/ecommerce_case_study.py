@@ -4,6 +4,13 @@ E-commerce Platform Case Study
 
 This module contains a realistic simulation of an e-commerce platform's
 microservices architecture, using patterns observed in production systems.
+
+ILLUSTRATIVE ONLY: the metrics, deployments and outages are drawn with `random`; nothing
+here runs the DOS model or detects anything. Figures and tables built from this data
+(including the `simulations/analyze_case_study.py` output) describe the generator, not
+DOS results.
+For output from the DOS model, train it with `scripts/train_analyzer.py` and send
+snapshots to `POST /analyze`, as `python -m dos_sentinel.demo` does.
 """
 
 import json
@@ -223,4 +230,5 @@ def generate_case_study(output_dir: str = "case_study_data"):
 
 
 if __name__ == "__main__":
+    print("Illustrative only: this data is randomly generated, not DOS model output.")
     generate_case_study()

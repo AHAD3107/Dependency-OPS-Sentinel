@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 import yaml
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field, ValidationError, validator
+from pydantic import BaseModel, Field, ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +32,6 @@ class AppConfig(BaseModel):
     cors_origins: List[str] = ["http://localhost:8000", "http://127.0.0.1:8000"]
 
 
-DEFAULT_SECRET_KEY = "dev-secret-key-change-in-production"
-
-
 class AuthConfig(BaseModel):
     """Authentication configuration.
 
@@ -45,27 +42,6 @@ class AuthConfig(BaseModel):
 
     enabled: bool = False
     api_key: Optional[str] = None
-    secret_key: str = DEFAULT_SECRET_KEY
-    algorithm: str = "HS256"
-    access_token_expire_minutes: int = Field(default=30, ge=1)
-
-    @validator("secret_key")
-    def validate_secret_key(cls, v, values):
-        """Validate secret key in production."""
-        if values.get("enabled") and v == DEFAULT_SECRET_KEY:
-            logger.warning("Using default secret key in production is insecure!")
-        return v
-
-
-class DatabaseConfig(BaseModel):
-    """Database configuration."""
-
-    url: str = "sqlite:///./dos.db"
-    echo_sql: bool = False
-    pool_size: int = Field(default=10, ge=1)
-    max_overflow: int = Field(default=20, ge=0)
-    pool_timeout: int = Field(default=30, ge=1)
-    pool_recycle: int = Field(default=3600, ge=1)
 
 
 class KubernetesConfig(BaseModel):
@@ -75,8 +51,6 @@ class KubernetesConfig(BaseModel):
     in_cluster: bool = False
     config_file: str = "~/.kube/config"
     namespaces: List[str] = ["default"]
-    metrics: List[str] = ["cpu_usage", "memory_usage", "pod_status"]
-    scan_interval: int = Field(default=60, ge=1)
 
 
 class CloudMetricsConfig(BaseModel):
@@ -85,8 +59,6 @@ class CloudMetricsConfig(BaseModel):
     enabled: bool = False
     provider: str = Field(default="aws", pattern="^(aws|azure|gcp)$")
     regions: List[str] = ["us-east-1"]
-    metrics: List[str] = ["CPUUtilization", "NetworkIn", "NetworkOut"]
-    scan_interval: int = Field(default=300, ge=1)
 
 
 class PrometheusSourceConfig(BaseModel):
@@ -117,7 +89,6 @@ class AlertingConfig(BaseModel):
     """Alerting configuration."""
 
     enabled: bool = False
-    default_notification_channels: List[str] = []
 
 
 class MLModelsConfig(BaseModel):
@@ -125,12 +96,6 @@ class MLModelsConfig(BaseModel):
 
     class ModelConfig(BaseModel):
         model_path: str
-        threshold: float = Field(default=0.85, ge=0.0, le=1.0)
-        retrain_interval: int = Field(default=86400, ge=1)
-
-    class RCAModelConfig(BaseModel):
-        model_path: str
-        confidence_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
 
     class AnalyzerConfig(BaseModel):
         """Configuration for dependency graph analyzer."""
@@ -138,7 +103,6 @@ class MLModelsConfig(BaseModel):
         num_nodes: int = Field(
             default=10, ge=1, description="Number of services/nodes in dependency graph"
         )
-        input_dim: int = Field(default=10, ge=1, description="Dimension of input features per node")
         hidden_dim: int = Field(
             default=128, ge=1, description="Hidden dimension for neural networks"
         )
@@ -163,24 +127,7 @@ class MLModelsConfig(BaseModel):
         )
 
     anomaly_detection: ModelConfig = ModelConfig(model_path="models/anomaly_detection.pt")
-    root_cause_analysis: RCAModelConfig = RCAModelConfig(model_path="models/root_cause.pt")
     analyzer: AnalyzerConfig = AnalyzerConfig()
-
-
-class CacheConfig(BaseModel):
-    """Caching configuration."""
-
-    enabled: bool = False
-    backend: str = Field(default="inmemory", pattern="^(redis|inmemory)$")
-    ttl: int = Field(default=300, ge=1)
-    redis_url: Optional[str] = None
-
-    @validator("redis_url")
-    def validate_redis_url(cls, v, values):
-        """Validate redis_url when backend is redis."""
-        if values.get("backend") == "redis" and values.get("enabled") and not v:
-            raise ValueError("redis_url is required when backend is 'redis' and cache is enabled")
-        return v
 
 
 class MonitoringConfig(BaseModel):
@@ -191,25 +138,13 @@ class MonitoringConfig(BaseModel):
         enabled: bool = True
 
     prometheus: PrometheusConfig = PrometheusConfig()
-    health_check_interval: int = Field(default=30, ge=1)
     metrics_prefix: str = "dos_"
-
-
-class RateLimitingConfig(BaseModel):
-    """Rate limiting configuration."""
-
-    enabled: bool = False
-    storage_url: Optional[str] = None
-    rate_limit: str = "100/minute"
 
 
 class FeaturesConfig(BaseModel):
     """Feature flags configuration."""
 
     enable_auto_remediation: bool = False
-    enable_advanced_analytics: bool = True
-    enable_anomaly_detection: bool = True
-    enable_root_cause_analysis: bool = True
 
 
 class OpenAPIConfig(BaseModel):
@@ -217,7 +152,6 @@ class OpenAPIConfig(BaseModel):
 
     title: str = "Dependency Ops Sentinel API"
     description: str = "API documentation for Dependency Ops Sentinel"
-    version: str = "1.0.0"
 
 
 class Config(BaseModel):
@@ -225,15 +159,12 @@ class Config(BaseModel):
 
     app: AppConfig = AppConfig()
     auth: AuthConfig = AuthConfig()
-    database: DatabaseConfig = DatabaseConfig()
     kubernetes: KubernetesConfig = KubernetesConfig()
     cloud_metrics: CloudMetricsConfig = CloudMetricsConfig()
     prometheus_source: PrometheusSourceConfig = PrometheusSourceConfig()
     alerting: AlertingConfig = AlertingConfig()
     ml_models: MLModelsConfig = MLModelsConfig()
-    cache: CacheConfig = CacheConfig()
     monitoring: MonitoringConfig = MonitoringConfig()
-    rate_limiting: RateLimitingConfig = RateLimitingConfig()
     features: FeaturesConfig = FeaturesConfig()
     openapi: OpenAPIConfig = OpenAPIConfig()
 
@@ -249,8 +180,6 @@ class Config(BaseModel):
             problems.append("auth.enabled must be true (set AUTH_ENABLED=true)")
         elif not self.auth.api_key:
             problems.append("auth.api_key must be set (set AUTH_API_KEY)")
-        if self.auth.secret_key == DEFAULT_SECRET_KEY:
-            problems.append("auth.secret_key must not be the default (set AUTH_SECRET_KEY)")
         if self.app.debug:
             problems.append("app.debug must be false")
         if "*" in self.app.cors_origins:
@@ -340,8 +269,6 @@ def _override_with_env_vars(config_dict: Dict[str, Any]) -> Dict[str, Any]:
     # Auth settings
     if "auth" not in config_dict:
         config_dict["auth"] = {}
-    if os.getenv("AUTH_SECRET_KEY"):
-        config_dict["auth"]["secret_key"] = os.getenv("AUTH_SECRET_KEY")
     if os.getenv("AUTH_ENABLED"):
         config_dict["auth"]["enabled"] = os.getenv("AUTH_ENABLED").lower() == "true"
     if os.getenv("AUTH_API_KEY"):
@@ -356,12 +283,6 @@ def _override_with_env_vars(config_dict: Dict[str, Any]) -> Dict[str, Any]:
         prometheus["url"] = os.getenv("PROMETHEUS_URL")
     if os.getenv("PROMETHEUS_TOKEN"):
         prometheus["bearer_token"] = os.getenv("PROMETHEUS_TOKEN")
-
-    # Database settings
-    if "database" not in config_dict:
-        config_dict["database"] = {}
-    if os.getenv("DATABASE_URL"):
-        config_dict["database"]["url"] = os.getenv("DATABASE_URL")
 
     # Kubernetes settings
     if "kubernetes" not in config_dict:
@@ -383,24 +304,12 @@ def _override_with_env_vars(config_dict: Dict[str, Any]) -> Dict[str, Any]:
             os.getenv("CLOUD_METRICS_ENABLED").lower() == "true"
         )
 
-    # Cache settings
-    if "cache" not in config_dict:
-        config_dict["cache"] = {}
-    if os.getenv("REDIS_URL"):
-        config_dict["cache"]["redis_url"] = os.getenv("REDIS_URL")
-    if os.getenv("REDIS_ENABLED"):
-        config_dict["cache"]["enabled"] = os.getenv("REDIS_ENABLED").lower() == "true"
-
     # Feature flags
     if "features" not in config_dict:
         config_dict["features"] = {}
     if os.getenv("FEATURE_AUTO_REMEDIATION"):
         config_dict["features"]["enable_auto_remediation"] = (
             os.getenv("FEATURE_AUTO_REMEDIATION").lower() == "true"
-        )
-    if os.getenv("FEATURE_ANOMALY_DETECTION"):
-        config_dict["features"]["enable_anomaly_detection"] = (
-            os.getenv("FEATURE_ANOMALY_DETECTION").lower() == "true"
         )
 
     return config_dict

@@ -15,18 +15,17 @@ fullnameOverride: ""
 replicaCount: 1
 
 # Runtime environment. "production" makes the API refuse to start with unsafe
-# settings (auth off, default secret key, debug on, wildcard CORS).
+# settings (auth off or no API key, debug on, wildcard CORS).
 environment: production
 logLevel: INFO
 
 auth:
   # Require an X-API-Key header on POST /analyze, POST /broadcast, GET /collect-metrics
   enabled: true
-  # Use an existing Secret with keys `api-key` and `secret-key`...
+  # Use an existing Secret with the key `api-key`...
   existingSecret: ""
-  # ...or let the chart create one. Empty values are generated once and kept on upgrade.
+  # ...or let the chart create one. An empty value is generated once and kept on upgrade.
   apiKey: ""
-  secretKey: ""
 
 # Browser origins allowed to call the API (the bundled dashboard is same-origin)
 corsOrigins:

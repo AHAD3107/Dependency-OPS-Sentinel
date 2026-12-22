@@ -27,7 +27,6 @@
 ### Optional (for full features)
 - Docker & Docker Compose
 - Kubernetes cluster (minikube for local testing)
-- Redis (for caching)
 
 ---
 
@@ -102,7 +101,6 @@ app:
 ml_models:
   analyzer:
     num_nodes: 10          # Number of services to monitor
-    input_dim: 10          # Feature dimensions
     hidden_dim: 128        # Neural network hidden size
     window_size: 60        # Time window (seconds)
     use_specialized_gat: false  # Use advanced graph models
@@ -119,6 +117,12 @@ alerting:
 ## 🎮 Running with Mock Data
 
 DOS provides several ways to run with simulated/mock data:
+
+> **Illustrative only.** Options 1 and 2 do not use the DOS model.
+> `simulations/demo_simulation.py` has its own copy of the GNN that is never trained on
+> labelled incidents, and it flags incidents with fixed rules (CPU over 2x, memory over 1.5x
+> or error rate over 3x the baseline). `simulations/ecommerce_case_study.py` generates its
+> metrics and outages with `random`. For output from the DOS model, train it with `scripts/train_analyzer.py` and send snapshots to `POST /analyze`, as `python -m dos_sentinel.demo` does.
 
 ### Option 1: Quick Demo Simulation (Recommended for First Time)
 
